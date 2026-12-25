@@ -9,7 +9,7 @@ fn validate(name: &str, value: &str) -> &'static str {
 
     let prefixes = [
         "DFFlag", "FFlag", "DFInt", "FInt", "DFFloat", "FFloat",
-        "DFString", "FString", "DFLog", "FLog",
+        "DFString", "FString",
     ];
     let prefix = match prefixes.iter().find(|prefix| name.starts_with(**prefix)) {
         Some(prefix) => *prefix,
@@ -27,7 +27,7 @@ fn validate(name: &str, value: &str) -> &'static str {
         "DFFlag" | "FFlag" => value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false"),
         "DFInt" | "FInt" => value.parse::<i64>().is_ok(),
         "DFFloat" | "FFloat" => value.parse::<f64>().map(|n| n.is_finite()).unwrap_or(false),
-        "DFString" | "FString" | "DFLog" | "FLog" => value.len() <= 4096 && !value.contains('\0'),
+        "DFString" | "FString" => value.len() <= 4096 && !value.contains('\0'),
         _ => false,
     };
 
