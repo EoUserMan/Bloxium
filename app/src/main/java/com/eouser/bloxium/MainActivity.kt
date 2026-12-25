@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -843,7 +846,7 @@ private fun RobloxSettingsScreen(
             Column(Modifier.fillMaxWidth().padding(15.dp)) {
                 Text("CONFIGURAÇÕES NATIVAS", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("Escolha uma orientação para configurar os gráficos do Roblox.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Escolha um perfil visual para orientar o ajuste dos gráficos do Roblox.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text("O Bloxium não modifica o jogo por fora. Você confirma o ajuste no menu oficial do Roblox.", fontSize = 10.sp, color = Color(0xFFD3CCDC), lineHeight = 15.sp)
             }
         }
