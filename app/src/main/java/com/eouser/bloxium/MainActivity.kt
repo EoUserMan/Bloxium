@@ -158,6 +158,7 @@ private fun BloxiumApp() {
     var showFlagEditor by remember { mutableStateOf(false) }
     var editingFlag by remember { mutableStateOf<FlagEntry?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showFlagCatalog by remember { mutableStateOf(false) }
     var exportPayload by remember { mutableStateOf("") }
     val palette = if (themeIndex == 4) {
         val accent = runCatching { Color(android.graphics.Color.parseColor(customAccent)) }.getOrDefault(Color(0xFF9B6DFF))
@@ -322,14 +323,22 @@ private fun BloxiumApp() {
                             flagCount = flags.size,
                             profileCount = profiles.size,
                             onNavigate = { currentPage = it },
+                            onOpenStore = openRobloxStore,
                             onLaunchRoblox = {
+                                val info = detectRoblox(context)
                                 val intent = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
                                 if (intent == null) {
                                     toast("Roblox não está instalado ou não pode ser aberto.")
                                     record("Tentativa de abrir Roblox: aplicativo não encontrado")
                                 } else {
                                     runCatching { context.startActivity(intent) }
-                                        .onSuccess { record("Roblox aberto pelo Bloxium") }
+                                        .onSuccess {
+                                            extras.observeRobloxVersion(info.version)
+                                            if (trackingEnabled) extras.recordLaunch(info.version)
+                                            sessions = extras.sessions()
+                                            versionHistory = extras.versionHistory()
+                                            record("Solicitada abertura do Roblox pelo Bloxium")
+                                        }
                                         .onFailure { toast("Não foi possível abrir o Roblox.") }
                                 }
                             }
@@ -354,21 +363,48 @@ private fun BloxiumApp() {
                                 val invalid = flags.count { !validateFlagSet(it, flags).valid }
                                 toast("Validação concluída: " + invalid + " configuração(ões) com erro de formato.")
                                 record("Validação local executada em " + flags.size + " FastFlags")
-                            }
+                            },
+                            onCatalog = { showFlagCatalog = true }
                         )
                         Page.Customize -> CustomizeScreen(
                             palette = palette,
                             selected = themeIndex,
                             animations = animations,
+                            customAccent = customAccent,
+                            backgroundSelected = !backgroundUri.isNullOrBlank(),
+                            fontName = customFontName,
                             onSelectTheme = {
                                 themeIndex = it
                                 store.saveTheme(it)
-                                record("Tema alterado para " + listOf("Violeta", "Noite azul", "Rosa", "Turquesa")[it])
+                                record("Tema alterado para " + listOf("Violeta", "Noite azul", "Rosa", "Turquesa", "Personalizado")[it])
+                            },
+                            onCustomAccent = { hex ->
+                                customAccent = hex
+                                extras.setCustomAccent(hex)
+                                themeIndex = 4
+                                store.saveTheme(4)
+                                record("Cor personalizada aplicada")
                             },
                             onAnimations = {
                                 animations = it
                                 store.saveAnimations(it)
                                 record("Animações " + if (it) "ativadas" else "desativadas")
+                            },
+                            onPickBackground = { backgroundPicker.launch(arrayOf("image/*")) },
+                            onRemoveBackground = {
+                                backgroundUri?.let { oldUri ->
+                                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                }
+                                extras.setBackgroundUri(null)
+                                backgroundUri = null
+                                record("Imagem de fundo removida")
+                            },
+                            onPickFont = { fontPicker.launch(arrayOf("*/*")) },
+                            onRemoveFont = {
+                                extras.removeCustomFont()
+                                customFontPath = null
+                                customFontName = "Padrão"
+                                record("Fonte personalizada removida")
                             }
                         )
                         Page.Profiles -> ProfilesScreen(
@@ -389,6 +425,21 @@ private fun BloxiumApp() {
                         Page.System -> SystemScreen(
                             palette = palette,
                             logs = logs,
+                            sessions = sessions,
+                            versionHistory = versionHistory,
+                            trackingEnabled = trackingEnabled,
+                            onTrackingChanged = {
+                                trackingEnabled = it
+                                extras.setActivityTrackingEnabled(it)
+                                record("Activity Tracking local " + if (it) "ativado" else "desativado")
+                            },
+                            onClearSessions = {
+                                extras.clearSessions()
+                                sessions = emptyList()
+                                record("Histórico local de inicializações apagado")
+                            },
+                            onOpenRobloxStore = openRobloxStore,
+                            onOpenBloxiumReleases = openBloxiumReleases,
                             onExportBackup = {
                                 exportPayload = store.exportBackup(flags, profiles)
                                 createDocument.launch("bloxium-backup.json")
@@ -436,6 +487,10 @@ private fun BloxiumApp() {
                 }
             }
         )
+    }
+
+    if (showFlagCatalog) {
+        FlagCatalogDialog(palette = palette, onDismiss = { showFlagCatalog = false })
     }
 
     if (showProfileDialog) {
