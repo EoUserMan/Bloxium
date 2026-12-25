@@ -127,7 +127,15 @@ private enum class Page(val label: String, val icon: ImageVector) {
     System("Sistema", Icons.Filled.Settings)
 }
 
-private data class RobloxInfo(val installed: Boolean, val version: String, val detail: String)
+private data class RobloxInfo(
+    val installed: Boolean,
+    val version: String,
+    val versionCode: String,
+    val firstInstallTime: Long,
+    val lastUpdateTime: Long,
+    val installer: String,
+    val detail: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -524,6 +532,7 @@ private fun HomeScreen(
     flagCount: Int,
     profileCount: Int,
     onNavigate: (Int) -> Unit,
+    onOpenStore: () -> Unit,
     onLaunchRoblox: () -> Unit
 ) {
     val context = LocalContext.current
@@ -575,16 +584,26 @@ private fun HomeScreen(
                     }
                     if (roblox.installed) {
                         Spacer(Modifier.height(10.dp))
-                        Text("Versão: " + roblox.version, fontSize = 10.sp, color = palette.accentSoft)
+                        InfoLine("Versão", roblox.version)
+                        InfoLine("Código", roblox.versionCode)
+                        InfoLine("Instalado", formatTimestamp(roblox.firstInstallTime))
+                        InfoLine("Atualizado", formatTimestamp(roblox.lastUpdateTime))
+                        InfoLine("Origem", roblox.installer)
                         Spacer(Modifier.height(10.dp))
                         Button(onClick = onLaunchRoblox, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text("Abrir Roblox")
                         }
+                        OutlinedButton(onClick = onOpenStore, modifier = Modifier.fillMaxWidth()) {
+                            Text("Ver página oficial e atualizações")
+                        }
                     } else {
                         Spacer(Modifier.height(7.dp))
-                        Text("Instale o Roblox pela loja oficial para usar este atalho.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                        Text("Roblox não está instalado ou não está visível para o Android.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                        OutlinedButton(onClick = onOpenStore, modifier = Modifier.fillMaxWidth()) {
+                            Text("Abrir página oficial na Play Store")
+                        }
                     }
                 }
             }
@@ -649,7 +668,8 @@ private fun FlagsScreen(
     onToggle: (FlagEntry, Boolean) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
-    onValidate: () -> Unit
+    onValidate: () -> Unit,
+    onCatalog: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<FlagEntry?>(null) }
@@ -673,6 +693,10 @@ private fun FlagsScreen(
                 Text("Adicionar")
             }
             OutlinedButton(onClick = onValidate, modifier = Modifier.weight(1f)) { Text("Validar tudo") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            OutlinedButton(onClick = onCatalog, modifier = Modifier.weight(1f)) { Text("Tipos de flags") }
+            OutlinedButton(onClick = onValidate, modifier = Modifier.weight(1f)) { Text("Verificar tudo") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
@@ -803,14 +827,23 @@ private fun CustomizeScreen(
     palette: AppPalette,
     selected: Int,
     animations: Boolean,
+    customAccent: String,
+    backgroundSelected: Boolean,
+    fontName: String,
     onSelectTheme: (Int) -> Unit,
-    onAnimations: (Boolean) -> Unit
+    onCustomAccent: (String) -> Unit,
+    onAnimations: (Boolean) -> Unit,
+    onPickBackground: () -> Unit,
+    onRemoveBackground: () -> Unit,
+    onPickFont: () -> Unit,
+    onRemoveFont: () -> Unit
 ) {
+    var hexDraft by remember(customAccent) { mutableStateOf(customAccent) }
+    val names = listOf("Violeta", "Noite azul", "Rosa", "Turquesa")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp)) {
-        PageHeader(palette, "Aparência", "Personalize o próprio Bloxium.")
+        PageHeader(palette, "Aparência", "Personalize o visual do próprio Bloxium.")
         Text("TEMAS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(10.dp))
-        val names = listOf("Violeta", "Noite azul", "Rosa", "Turquesa")
         palettes.forEachIndexed { index, item ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(15.dp))
@@ -824,7 +857,59 @@ private fun CustomizeScreen(
                 if (selected == index) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(15.dp))
+                .background(if (selected == 4) palette.panelAlt else palette.panel)
+                .clickable { onSelectTheme(4) }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val customColor = runCatching { Color(android.graphics.Color.parseColor(customAccent)) }.getOrDefault(palette.accent)
+            Box(Modifier.size(34.dp).clip(CircleShape).background(customColor))
+            Spacer(Modifier.width(12.dp))
+            Text("Personalizado", modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (selected == 4) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
+        }
+        OutlinedTextField(
+            value = hexDraft,
+            onValueChange = { hexDraft = it.uppercase() },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Cor de destaque HEX") },
+            supportingText = { Text("Formato: #RRGGBB") },
+            singleLine = true
+        )
+        Button(
+            onClick = { onCustomAccent(if (hexDraft.startsWith("#")) hexDraft else "#$hexDraft") },
+            enabled = Regex("^#([0-9A-Fa-f]{6})$").matches(if (hexDraft.startsWith("#")) hexDraft else "#$hexDraft"),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Aplicar cor personalizada") }
+
+        Spacer(Modifier.height(16.dp))
+        Text("IMAGEM DE FUNDO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text(if (backgroundSelected) "Imagem personalizada selecionada" else "Sem imagem personalizada", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("A imagem será exibida discretamente atrás dos painéis do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                Spacer(Modifier.height(9.dp))
+                Button(onClick = onPickBackground, modifier = Modifier.fillMaxWidth()) { Text("Escolher imagem") }
+                if (backgroundSelected) {
+                    OutlinedButton(onClick = onRemoveBackground, modifier = Modifier.fillMaxWidth()) { Text("Remover imagem") }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text("FONTE DO APLICATIVO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text(fontName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Importe um arquivo TTF ou OTF. A fonte é armazenada na área privada do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                Spacer(Modifier.height(9.dp))
+                Button(onClick = onPickFont, modifier = Modifier.fillMaxWidth()) { Text("Importar fonte TTF/OTF") }
+                OutlinedButton(onClick = onRemoveFont, modifier = Modifier.fillMaxWidth()) { Text("Usar fonte padrão") }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
         Text("COMPORTAMENTO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -836,7 +921,7 @@ private fun CustomizeScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("As opções desta tela mudam somente a aparência e o comportamento do Bloxium; elas não alteram o visual interno do Roblox.", color = Color(0xFFAAA2B7), fontSize = 11.sp, lineHeight = 16.sp)
+        Text("Essas opções alteram somente o Bloxium; não modificam o visual interno do Roblox.", color = Color(0xFFAAA2B7), fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
@@ -925,6 +1010,13 @@ private fun ProfileNameDialog(
 private fun SystemScreen(
     palette: AppPalette,
     logs: List<String>,
+    sessions: List<SessionLaunch>,
+    versionHistory: List<String>,
+    trackingEnabled: Boolean,
+    onTrackingChanged: (Boolean) -> Unit,
+    onClearSessions: () -> Unit,
+    onOpenRobloxStore: () -> Unit,
+    onOpenBloxiumReleases: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onClearLogs: () -> Unit,
@@ -933,24 +1025,94 @@ private fun SystemScreen(
     val context = LocalContext.current
     val roblox = remember { detectRoblox(context) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        PageHeader(palette, "Sistema", "Diagnóstico, backup e logs locais.")
+        PageHeader(palette, "Sistema", "Versões, sessões, backup e diagnóstico.")
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Text("DIAGNÓSTICO DO APARELHO", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(9.dp))
                 InfoLine("Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
                 InfoLine("Arquitetura", Build.SUPPORTED_ABIS.firstOrNull() ?: "Desconhecida")
-                InfoLine("Roblox", if (roblox.installed) "Instalado · " + roblox.version else "Não detectado")
+                InfoLine("Roblox", if (roblox.installed) "Instalado" else "Não detectado")
+                InfoLine("Versão", roblox.version)
+                InfoLine("Código", roblox.versionCode)
+                InfoLine("Instalado em", formatTimestamp(roblox.firstInstallTime))
+                InfoLine("Atualizado em", formatTimestamp(roblox.lastUpdateTime))
+                InfoLine("Origem", roblox.installer)
                 InfoLine("Núcleo Rust", if (NativeBridge.available) "Carregado" else "Fallback Kotlin ativo")
-                InfoLine("Armazenamento", "Preferências privadas do Bloxium")
+                InfoLine("Armazenamento", "Área privada do Bloxium")
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onOpenRobloxStore, modifier = Modifier.fillMaxWidth()) {
+            Text("Abrir página oficial do Roblox para verificar atualizações")
+        }
+        OutlinedButton(onClick = onOpenBloxiumReleases, modifier = Modifier.fillMaxWidth()) {
+            Text("Ver versões e atualizações do Bloxium")
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("HISTÓRICO DE VERSÕES DETECTADAS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(13.dp)) {
+                if (versionHistory.isEmpty()) {
+                    Text("A versão será registrada quando você abrir o Roblox pelo Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                } else {
+                    versionHistory.take(10).forEachIndexed { index, version ->
+                        InfoLine(if (index == 0) "Detectada (atual)" else "Anterior", version)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("ACTIVITY TRACKING LOCAL", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Registrar aberturas do Roblox", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Registra somente os lançamentos iniciados pelo botão do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                    }
+                    Switch(checked = trackingEnabled, onCheckedChange = onTrackingChanged)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("HISTÓRICO DE INICIALIZAÇÕES", fontSize = 9.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClearSessions) { Text("Limpar") }
+                }
+                if (sessions.isEmpty()) {
+                    Text("Nenhuma inicialização registrada.", color = Color(0xFFAAA2B7), fontSize = 10.sp)
+                } else {
+                    sessions.take(15).forEach { session ->
+                        Text(
+                            ExtraStore.formatDate(session.launchedAt) + " · Roblox " + session.version,
+                            color = Color(0xFFD3CCDC), fontSize = 10.sp, modifier = Modifier.padding(vertical = 3.dp)
+                        )
+                        Divider(color = Color(0xFF39313F))
+                    }
+                }
+                Text("O Bloxium não monitora uso em segundo plano nem mede duração da sessão. O registro é local e pode ser desativado.", color = Color(0xFFAAA2B7), fontSize = 9.sp, lineHeight = 14.sp)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("INTEGRAÇÕES", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(13.dp)) {
+                Text("Discord Rich Presence", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Não integrado nesta versão. O Bloxium não envia atividade para o Discord nem simula uma conexão.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                Divider(Modifier.padding(vertical = 9.dp), color = Color(0xFF39313F))
+                Text("Histórico de servidores", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Sem API oficial acessível para consultar o histórico interno de servidores. O histórico local acima registra somente aberturas feitas pelo Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         Text("BACKUP E RESTAURAÇÃO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(13.dp)) {
                 Text("Backup completo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Inclui FastFlags locais, perfis e preferências de aparência.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                Text("Inclui FastFlags locais, perfis e preferências básicas do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) {
@@ -964,6 +1126,7 @@ private fun SystemScreen(
                 }
             }
         }
+
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("LOGS DO BLOXIUM", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
@@ -983,7 +1146,7 @@ private fun SystemScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("O Bloxium não lê o logcat de outros aplicativos, não acessa pastas privadas do Roblox e não injeta código no jogo. O diagnóstico acima consulta somente informações públicas do pacote instalado.", color = Color(0xFFAAA2B7), fontSize = 10.sp, lineHeight = 15.sp)
+        Text("O Bloxium consulta apenas informações públicas do pacote instalado. Ele não lê o logcat de outros apps, não acessa pastas privadas do Roblox, não modifica o APK e não injeta código.", color = Color(0xFFAAA2B7), fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
 
@@ -1017,12 +1180,34 @@ private fun detectRoblox(context: Context): RobloxInfo {
             @Suppress("DEPRECATION")
             manager.getPackageInfo("com.roblox.client", 0)
         }
-        RobloxInfo(true, info.versionName ?: "Versão não informada", "Pacote com.roblox.client encontrado")
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else info.versionCode.toString()
+        val installer = runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                manager.getInstallSourceInfo("com.roblox.client").installingPackageName ?: "Não informado"
+            } else {
+                @Suppress("DEPRECATION")
+                manager.getInstallerPackageName("com.roblox.client") ?: "Não informado"
+            }
+        }.getOrDefault("Não informado")
+        RobloxInfo(
+            true,
+            info.versionName ?: "Versão não informada",
+            code,
+            info.firstInstallTime,
+            info.lastUpdateTime,
+            installer,
+            "Pacote com.roblox.client encontrado"
+        )
     } catch (_: PackageManager.NameNotFoundException) {
-        RobloxInfo(false, "-", "Pacote oficial não encontrado neste aparelho")
+        RobloxInfo(false, "-", "-", 0L, 0L, "-", "Pacote oficial não encontrado neste aparelho")
     } catch (error: Exception) {
-        RobloxInfo(false, "-", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
+        RobloxInfo(false, "-", "-", 0L, 0L, "-", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
     }
+}
+
+private fun formatTimestamp(timestamp: Long): String {
+    if (timestamp <= 0L) return "Não disponível"
+    return java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
 }
 
 
