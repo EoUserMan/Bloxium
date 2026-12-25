@@ -373,9 +373,12 @@ private fun BloxiumApp() {
                                 createDocument.launch("bloxium-fastflags.json")
                             },
                             onValidate = {
-                                val invalid = flags.count { !validateFlagSet(it, flags).valid }
-                                toast("Validação concluída: " + invalid + " configuração(ões) com erro de formato.")
-                                record("Validação local executada em " + flags.size + " FastFlags")
+                                val results = flags.map { validateFlagSet(it, flags) }
+                                val invalid = results.count { it.code == "INVALID_NAME" || it.code == "INVALID_VALUE" }
+                                val conflicts = results.count { it.code == "CONFLICT" }
+                                val unconfirmed = results.count { it.code == "VALID_UNKNOWN" }
+                                toast("Inválidas: " + invalid + " · Conflitos: " + conflicts + " · Suporte não confirmado: " + unconfirmed)
+                                record("Validação de formato executada em " + flags.size + " FastFlags; suporte do Roblox não confirmado")
                             },
                             onCatalog = { showFlagCatalog = true }
                         )
