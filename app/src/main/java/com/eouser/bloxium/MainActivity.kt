@@ -122,7 +122,7 @@ private val palettes = listOf(
 private enum class Page(val label: String, val icon: ImageVector) {
     Home("Início", Icons.Filled.Home),
     Flags("FastFlags", Icons.Filled.Bolt),
-    Customize("Aparência", Icons.Filled.Palette),
+    Roblox("Roblox", Icons.Filled.Tune),
     Profiles("Perfis", Icons.Filled.Folder),
     System("Sistema", Icons.Filled.Settings)
 }
@@ -168,14 +168,8 @@ private fun BloxiumApp() {
     var showProfileDialog by remember { mutableStateOf(false) }
     var showFlagCatalog by remember { mutableStateOf(false) }
     var exportPayload by remember { mutableStateOf("") }
-    val palette = if (themeIndex == 4) {
-        val accent = runCatching { Color(android.graphics.Color.parseColor(customAccent)) }.getOrDefault(Color(0xFF9B6DFF))
-        AppPalette(Color(0xFF100D16), Color(0xFF1B1723), Color(0xFF2A2040), accent, accent.copy(alpha = 0.78f))
-    } else palettes[themeIndex.coerceIn(palettes.indices)]
-    val activeFontFamily = remember(customFontPath) {
-        if (customFontPath.isNullOrBlank()) FontFamily.Default
-        else runCatching { FontFamily(AndroidTypeface.createFromFile(customFontPath)) }.getOrDefault(FontFamily.Default)
-    }
+    val palette = palettes[0]
+    val activeFontFamily = FontFamily.Default
 
     fun record(message: String) {
         store.appendLog(message)
@@ -283,6 +277,25 @@ private fun BloxiumApp() {
         }
     }
 
+    fun launchRoblox() {
+        val info = detectRoblox(context)
+        val intent = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
+        if (intent == null) {
+            toast("Roblox não está instalado ou não pode ser aberto.")
+            record("Tentativa de abrir Roblox: aplicativo não encontrado")
+        } else {
+            runCatching { context.startActivity(intent) }
+                .onSuccess {
+                    extras.observeRobloxVersion(info.version)
+                    if (trackingEnabled) extras.recordLaunch(info.version)
+                    sessions = extras.sessions()
+                    versionHistory = extras.versionHistory()
+                    record("Solicitada abertura do Roblox pelo Bloxium")
+                }
+                .onFailure { toast("Não foi possível abrir o Roblox.") }
+        }
+    }
+
     fun openRobloxStore() {
         val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.roblox.client"))
         runCatching { context.startActivity(market) }.onFailure {
@@ -312,21 +325,12 @@ private fun BloxiumApp() {
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
             Box(Modifier.fillMaxSize()) {
-                if (!backgroundUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = backgroundUri,
-                        contentDescription = "Fundo personalizado do Bloxium",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().alpha(0.16f)
-                    )
-                }
-                Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize()) {
                 AnimatedContent(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     targetState = currentPage,
                     transitionSpec = {
-                        if (animations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
-                        else EnterTransition.None togetherWith ExitTransition.None
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(130))
                     },
                     label = "BloxiumPageTransition"
                 ) { pageIndex ->
@@ -337,24 +341,7 @@ private fun BloxiumApp() {
                             profileCount = profiles.size,
                             onNavigate = { currentPage = it },
                             onOpenStore = ::openRobloxStore,
-                            onLaunchRoblox = {
-                                val info = detectRoblox(context)
-                                val intent = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
-                                if (intent == null) {
-                                    toast("Roblox não está instalado ou não pode ser aberto.")
-                                    record("Tentativa de abrir Roblox: aplicativo não encontrado")
-                                } else {
-                                    runCatching { context.startActivity(intent) }
-                                        .onSuccess {
-                                            extras.observeRobloxVersion(info.version)
-                                            if (trackingEnabled) extras.recordLaunch(info.version)
-                                            sessions = extras.sessions()
-                                            versionHistory = extras.versionHistory()
-                                            record("Solicitada abertura do Roblox pelo Bloxium")
-                                        }
-                                        .onFailure { toast("Não foi possível abrir o Roblox.") }
-                                }
-                            }
+                            onLaunchRoblox = ::launchRoblox
                         )
                         Page.Flags -> FlagsScreen(
                             palette = palette,
@@ -382,46 +369,9 @@ private fun BloxiumApp() {
                             },
                             onCatalog = { showFlagCatalog = true }
                         )
-                        Page.Customize -> CustomizeScreen(
+                        Page.Roblox -> RobloxSettingsScreen(
                             palette = palette,
-                            selected = themeIndex,
-                            animations = animations,
-                            customAccent = customAccent,
-                            backgroundSelected = !backgroundUri.isNullOrBlank(),
-                            fontName = customFontName,
-                            onSelectTheme = {
-                                themeIndex = it
-                                store.saveTheme(it)
-                                record("Tema alterado para " + listOf("Violeta", "Noite azul", "Rosa", "Turquesa", "Personalizado")[it])
-                            },
-                            onCustomAccent = { hex ->
-                                customAccent = hex
-                                extras.setCustomAccent(hex)
-                                themeIndex = 4
-                                store.saveTheme(4)
-                                record("Cor personalizada aplicada")
-                            },
-                            onAnimations = {
-                                animations = it
-                                store.saveAnimations(it)
-                                record("Animações " + if (it) "ativadas" else "desativadas")
-                            },
-                            onPickBackground = { backgroundPicker.launch(arrayOf("image/*")) },
-                            onRemoveBackground = {
-                                backgroundUri?.let { oldUri ->
-                                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                }
-                                extras.setBackgroundUri(null)
-                                backgroundUri = null
-                                record("Imagem de fundo removida")
-                            },
-                            onPickFont = { fontPicker.launch(arrayOf("*/*")) },
-                            onRemoveFont = {
-                                extras.removeCustomFont()
-                                customFontPath = null
-                                customFontName = "Padrão"
-                                record("Fonte personalizada removida")
-                            }
+                            onLaunchRoblox = ::launchRoblox
                         )
                         Page.Profiles -> ProfilesScreen(
                             palette = palette,
@@ -475,9 +425,9 @@ private fun BloxiumApp() {
                     }
                 }
 
-                NavigationBar(containerColor = palette.panel, contentColor = palette.accentSoft) {
+                NavigationRail(containerColor = palette.panel, contentColor = palette.accentSoft) {
                     Page.entries.forEachIndexed { index, page ->
-                        NavigationBarItem(
+                        NavigationRailItem(
                             selected = currentPage == index,
                             onClick = { currentPage = index },
                             icon = { Icon(page.icon, contentDescription = page.label) },
@@ -575,7 +525,7 @@ private fun HomeScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Seu espaço para\\nconfigurações e perfis.", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("Gerencie seus rascunhos, personalize o Bloxium e mantenha seus perfis salvos no aparelho.", color = Color(0xFFD3CCDC), fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("Organize seus perfis e consulte as opções de configuração disponíveis dentro do próprio Roblox.", color = Color(0xFFD3CCDC), fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
         }
@@ -628,7 +578,7 @@ private fun HomeScreen(
         item {
             Text("ATALHOS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFAAA2B7), letterSpacing = 1.5.sp)
             QuickAction(palette, Icons.Filled.Bolt, "Gerenciador de FastFlags", "Editar, validar e exportar JSON", 1) { onNavigate(1) }
-            QuickAction(palette, Icons.Filled.Palette, "Personalização", "Temas do próprio Bloxium", 2) { onNavigate(2) }
+            QuickAction(palette, Icons.Filled.Tune, "Personalização do Roblox", "Gráficos e ajustes dentro do jogo", 2) { onNavigate(2) }
             QuickAction(palette, Icons.Filled.Folder, "Perfis", "Salvar e recuperar conjuntos", 3) { onNavigate(3) }
             QuickAction(palette, Icons.Filled.Settings, "Sistema e backup", "Diagnóstico, logs e cópias", 4) { onNavigate(4) }
         }
@@ -873,105 +823,71 @@ private fun FlagEditorDialog(
 }
 
 @Composable
-private fun CustomizeScreen(
+private fun RobloxSettingsScreen(
     palette: AppPalette,
-    selected: Int,
-    animations: Boolean,
-    customAccent: String,
-    backgroundSelected: Boolean,
-    fontName: String,
-    onSelectTheme: (Int) -> Unit,
-    onCustomAccent: (String) -> Unit,
-    onAnimations: (Boolean) -> Unit,
-    onPickBackground: () -> Unit,
-    onRemoveBackground: () -> Unit,
-    onPickFont: () -> Unit,
-    onRemoveFont: () -> Unit
+    onLaunchRoblox: () -> Unit
 ) {
-    var hexDraft by remember(customAccent) { mutableStateOf(customAccent) }
-    val names = listOf("Violeta", "Noite azul", "Rosa", "Turquesa")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp)) {
-        PageHeader(palette, "Aparência", "Personalize o visual do próprio Bloxium.")
-        Text("TEMAS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-        Spacer(Modifier.height(10.dp))
-        palettes.forEachIndexed { index, item ->
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (selected == index) palette.panelAlt else palette.panel)
-                    .clickable { onSelectTheme(index) }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+    var selectedPreset by remember { mutableIntStateOf(1) }
+    val presets = listOf(
+        Triple("Desempenho", "Prioriza fluidez", "Dentro de uma experiência: Menu do Roblox → Configurações → Modo de gráficos → Manual. Depois reduza Qualidade gráfica."),
+        Triple("Equilibrado", "Deixa o Roblox ajustar", "Dentro de uma experiência: Menu do Roblox → Configurações → Modo de gráficos → Automático."),
+        Triple("Qualidade visual", "Prioriza os detalhes", "Dentro de uma experiência: Menu do Roblox → Configurações → Modo de gráficos → Manual. Depois aumente Qualidade gráfica, observando o desempenho do aparelho.")
+    )
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
+        PageHeader(palette, "Personalização do Roblox", "Ajustes que são controlados pelo próprio jogo.")
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(17.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                Text("CONFIGURAÇÕES NATIVAS", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("Escolha uma orientação para configurar os gráficos do Roblox.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("O Bloxium não modifica o jogo por fora. Você confirma o ajuste no menu oficial do Roblox.", fontSize = 10.sp, color = Color(0xFFD3CCDC), lineHeight = 15.sp)
+            }
+        }
+
+        Text("PERFIS VISUAIS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        presets.forEachIndexed { index, preset ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { selectedPreset = index },
+                colors = CardDefaults.cardColors(containerColor = if (selectedPreset == index) palette.panelAlt else palette.panel),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(item.accent))
-                Spacer(Modifier.width(12.dp))
-                Text(names[index], modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (selected == index) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(15.dp))
-                .background(if (selected == 4) palette.panelAlt else palette.panel)
-                .clickable { onSelectTheme(4) }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val customColor = runCatching { Color(android.graphics.Color.parseColor(customAccent)) }.getOrDefault(palette.accent)
-            Box(Modifier.size(34.dp).clip(CircleShape).background(customColor))
-            Spacer(Modifier.width(12.dp))
-            Text("Personalizado", modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (selected == 4) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
-        }
-        OutlinedTextField(
-            value = hexDraft,
-            onValueChange = { hexDraft = it.uppercase() },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Cor de destaque HEX") },
-            supportingText = { Text("Formato: #RRGGBB") },
-            singleLine = true
-        )
-        Button(
-            onClick = { onCustomAccent(if (hexDraft.startsWith("#")) hexDraft else "#$hexDraft") },
-            enabled = Regex("^#([0-9A-Fa-f]{6})$").matches(if (hexDraft.startsWith("#")) hexDraft else "#$hexDraft"),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Aplicar cor personalizada") }
-
-        Spacer(Modifier.height(16.dp))
-        Text("IMAGEM DE FUNDO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text(if (backgroundSelected) "Imagem personalizada selecionada" else "Sem imagem personalizada", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("A imagem será exibida discretamente atrás dos painéis do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
-                Spacer(Modifier.height(9.dp))
-                Button(onClick = onPickBackground, modifier = Modifier.fillMaxWidth()) { Text("Escolher imagem") }
-                if (backgroundSelected) {
-                    OutlinedButton(onClick = onRemoveBackground, modifier = Modifier.fillMaxWidth()) { Text("Remover imagem") }
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(preset.first, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(preset.second, fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                    }
+                    if (selectedPreset == index) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text("FONTE DO APLICATIVO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text(fontName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("Importe um arquivo TTF ou OTF. A fonte é armazenada na área privada do Bloxium.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
-                Spacer(Modifier.height(9.dp))
-                Button(onClick = onPickFont, modifier = Modifier.fillMaxWidth()) { Text("Importar fonte TTF/OTF") }
-                OutlinedButton(onClick = onRemoveFont, modifier = Modifier.fillMaxWidth()) { Text("Usar fonte padrão") }
+                Text("COMO APLICAR NO ROBLOX", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(presets[selectedPreset].third, fontSize = 12.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onLaunchRoblox, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Abrir Roblox")
+                }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text("COMPORTAMENTO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Animações da interface", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Preferência salva neste aparelho.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
-                }
-                Switch(checked = animations, onCheckedChange = onAnimations)
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text("IMPORTANTE SOBRE FASTFLAGS", fontSize = 10.sp, color = Color(0xFFFFD58B), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text("No Android, o Roblox mantém os arquivos internos em uma área privada. O Bloxium não consegue aplicar FastFlags diretamente nessa área sem acesso que o Android não concede a outros aplicativos. As opções do editor continuam sendo rascunhos e exportações.", fontSize = 10.sp, color = Color(0xFFAAA2B7), lineHeight = 15.sp)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Essas opções alteram somente o Bloxium; não modificam o visual interno do Roblox.", color = Color(0xFFAAA2B7), fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
@@ -1258,34 +1174,3 @@ private fun detectRoblox(context: Context): RobloxInfo {
             } else {
                 @Suppress("DEPRECATION")
                 manager.getInstallerPackageName("com.roblox.client") ?: "Não informado"
-            }
-        }.getOrDefault("Não informado")
-        RobloxInfo(
-            true,
-            info.versionName ?: "Versão não informada",
-            code,
-            info.firstInstallTime,
-            info.lastUpdateTime,
-            installer,
-            "Pacote com.roblox.client encontrado"
-        )
-    } catch (_: PackageManager.NameNotFoundException) {
-        RobloxInfo(false, "-", "-", 0L, 0L, "-", "Pacote oficial não encontrado neste aparelho")
-    } catch (error: Exception) {
-        RobloxInfo(false, "-", "-", 0L, 0L, "-", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
-    }
-}
-
-private fun formatTimestamp(timestamp: Long): String {
-    if (timestamp <= 0L) return "Não disponível"
-    return java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
-}
-
-
-private fun validateFlagSet(flag: FlagEntry, allFlags: List<FlagEntry>): FlagValidation {
-    val duplicates = allFlags.count { it.name.equals(flag.name, ignoreCase = true) }
-    if (duplicates > 1) {
-        return FlagValidation("CONFLICT", "Conflito: este nome aparece mais de uma vez na lista.")
-    }
-    return FlagValidator.validate(flag.name, flag.value)
-}
