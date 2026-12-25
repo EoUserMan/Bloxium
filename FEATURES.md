@@ -13,7 +13,7 @@ Updated for the current Android companion implementation.
 | Roblox management | Detect package, read public version/install metadata, launch app | No private app data access or package replacement |
 | Version history | Remember versions observed when launching from Bloxium | Not a remote changelog; no downgrade/installer |
 | Activity | Optional launch history of Bloxium-initiated launches | No background monitoring or session duration |
-| Backup | JSON backup of flags, profiles, theme and custom accent | Wallpaper/font files are not embedded in the JSON backup |
+| Backup | JSON backup of local flags and profiles, with legacy preference fields retained for older backups | Appearance settings are no longer presented as Roblox features |
 | Diagnostics | Android/API/ABI/package metadata and Bloxium logs | No Roblox logcat/private logs |
 | Discord | Status shown as not integrated | No Rich Presence implementation |
 | Server history | Explanation of unavailable interface | No unsupported scraping or private endpoint use |
