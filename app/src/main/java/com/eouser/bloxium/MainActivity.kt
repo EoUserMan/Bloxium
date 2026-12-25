@@ -426,8 +426,7 @@ private fun HomeScreen(
                 Column(Modifier.fillMaxWidth().padding(19.dp)) {
                     Text("ROBLOX, ORGANIZADO.", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Seu espaço para
-configurações e perfis.", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                    Text("Seu espaço para\\nconfigurações e perfis.", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text("Gerencie seus rascunhos, personalize o Bloxium e mantenha seus perfis salvos no aparelho.", color = Color(0xFFD3CCDC), fontSize = 12.sp, lineHeight = 17.sp)
                 }
@@ -531,7 +530,7 @@ private fun FlagsScreen(
         PageHeader(palette, "FastFlags", "Editor local com validação de formato.")
         Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(16.dp)) {
             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Shield, tint = palette.accentSoft)
+                Icon(Icons.Filled.Shield, contentDescription = null, tint = palette.accentSoft)
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text("Validação antes de qualquer uso", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
