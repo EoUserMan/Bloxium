@@ -1289,3 +1289,37 @@ private fun detectRoblox(context: Context): RobloxInfo {
             } else {
                 @Suppress("DEPRECATION")
                 manager.getInstallerPackageName("com.roblox.client") ?: "Não informado"
+            }
+        }.getOrDefault("Não informado")
+        RobloxInfo(
+            installed = true,
+            version = info.versionName ?: "Desconhecida",
+            versionCode = code,
+            firstInstallTime = info.firstInstallTime,
+            lastUpdateTime = info.lastUpdateTime,
+            installer = installer,
+            detail = "Roblox instalado e visível para o Android."
+        )
+    } catch (_: PackageManager.NameNotFoundException) {
+        RobloxInfo(false, "—", "—", 0L, 0L, "—", "Pacote do Roblox não encontrado.")
+    } catch (error: Exception) {
+        RobloxInfo(false, "—", "—", 0L, 0L, "—", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
+    }
+}
+
+private fun formatTimestamp(value: Long): String {
+    if (value <= 0L) return "—"
+    return java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(value))
+}
+
+private fun validateFlagSet(flag: FlagEntry, allFlags: List<FlagEntry>): FlagValidation {
+    val base = FlagValidator.validate(flag.name, flag.value)
+    if (!base.valid) return base
+    val duplicate = allFlags.any { it.id != flag.id && it.enabled && it.name.equals(flag.name, ignoreCase = true) }
+    return if (duplicate) {
+        FlagValidation("CONFLICT", "Existe outra FastFlag ativa com o mesmo nome.")
+    } else {
+        base
+    }
+}
