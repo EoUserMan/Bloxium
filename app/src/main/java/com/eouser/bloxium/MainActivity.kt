@@ -1,13 +1,20 @@
 package com.eouser.bloxium
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,35 +24,54 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,17 +80,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.util.UUID
 
-private val Ink = Color(0xFF100D16)
-private val Panel = Color(0xFF1B1723)
-private val PanelSoft = Color(0xFF241E2E)
-private val Purple = Color(0xFF9B6DFF)
-private val PurpleLight = Color(0xFFC7AEFF)
-private val Muted = Color(0xFFAAA2B7)
-private val Good = Color(0xFF65D6A0)
+private data class AppPalette(
+    val background: Color,
+    val panel: Color,
+    val panelAlt: Color,
+    val accent: Color,
+    val accentSoft: Color
+)
+
+private val palettes = listOf(
+    AppPalette(Color(0xFF100D16), Color(0xFF1B1723), Color(0xFF2A2040), Color(0xFF9B6DFF), Color(0xFFC7AEFF)),
+    AppPalette(Color(0xFF101116), Color(0xFF1C1E26), Color(0xFF292C38), Color(0xFF8D9BFF), Color(0xFFC3CBFF)),
+    AppPalette(Color(0xFF160F16), Color(0xFF241923), Color(0xFF35243A), Color(0xFFE18BD5), Color(0xFFFFC6F3)),
+    AppPalette(Color(0xFF0D1516), Color(0xFF172326), Color(0xFF203438), Color(0xFF55C9B3), Color(0xFFA1F0E1))
+)
+
+private enum class Page(val label: String, val icon: ImageVector) {
+    Home("Início", Icons.Filled.Home),
+    Flags("FastFlags", Icons.Filled.Bolt),
+    Customize("Aparência", Icons.Filled.Palette),
+    Profiles("Perfis", Icons.Filled.Folder),
+    System("Sistema", Icons.Filled.Settings)
+}
+
+private data class RobloxInfo(val installed: Boolean, val version: String, val detail: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,305 +120,766 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Destination(val label: String, val icon: ImageVector) {
-    Home("Início", Icons.Filled.Dashboard),
-    Flags("FastFlags", Icons.Filled.Bolt),
-    Customize("Personalizar", Icons.Filled.Palette),
-    Profiles("Perfis", Icons.Filled.Folder),
-    More("Sistema", Icons.Filled.Settings)
-}
-
 @Composable
 private fun BloxiumApp() {
-    var selected by remember { mutableIntStateOf(0) }
-    var selectedTheme by remember { mutableIntStateOf(0) }
-    val flags = remember {
-        mutableStateListOf(
-            "FFlagDebugGraphics" to false,
-            "FFlagExampleSetting" to true,
-            "DFIntExampleQuality" to false
-        )
+    val context = LocalContext.current
+    val store = remember { LocalStore(context) }
+
+    var currentPage by remember { mutableIntStateOf(0) }
+    var flags by remember { mutableStateOf(store.loadFlags()) }
+    var profiles by remember { mutableStateOf(store.loadProfiles()) }
+    var themeIndex by remember { mutableIntStateOf(store.theme()) }
+    var animations by remember { mutableStateOf(store.animations()) }
+    var logs by remember { mutableStateOf(store.loadLogs()) }
+    var showFlagEditor by remember { mutableStateOf(false) }
+    var editingFlag by remember { mutableStateOf<FlagEntry?>(null) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var exportPayload by remember { mutableStateOf("") }
+    val palette = palettes[themeIndex.coerceIn(palettes.indices)]
+
+    fun record(message: String) {
+        store.appendLog(message)
+        logs = store.loadLogs()
+    }
+
+    fun persistFlags(updated: List<FlagEntry>, message: String) {
+        flags = updated
+        store.saveFlags(updated)
+        record(message)
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    val createDocument = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(exportPayload.toByteArray(Charsets.UTF_8))
+                } ?: error("Não foi possível abrir o arquivo.")
+            }.onSuccess { toast("Arquivo exportado.") }
+                .onFailure { toast("Falha ao exportar: " + (it.message ?: "erro")) }
+        }
+    }
+
+    val importFlagsDocument = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Não foi possível ler o arquivo.")
+            }.mapCatching { LocalStore.decodeFlags(it) }
+                .onSuccess { imported ->
+                    persistFlags(imported, "Importadas " + imported.size + " FastFlags de arquivo JSON")
+                    toast(imported.size.toString() + " configurações importadas.")
+                }
+                .onFailure { toast("JSON inválido: " + (it.message ?: "erro")) }
+        }
+    }
+
+    val importBackupDocument = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Não foi possível ler o arquivo.")
+            }.mapCatching { store.importBackup(it) }
+                .onSuccess { backup ->
+                    flags = backup.flags
+                    profiles = backup.profiles
+                    themeIndex = backup.theme
+                    animations = backup.animations
+                    store.saveFlags(flags)
+                    store.saveProfiles(profiles)
+                    store.saveTheme(themeIndex)
+                    store.saveAnimations(animations)
+                    record("Backup restaurado")
+                    toast("Backup restaurado com sucesso.")
+                }
+                .onFailure { toast("Backup inválido: " + (it.message ?: "erro")) }
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Purple,
+        primary = palette.accent,
+        secondary = palette.accentSoft,
+        background = palette.background,
+        surface = palette.panel,
         onPrimary = Color.White,
-        secondary = PurpleLight,
-        background = Ink,
-        surface = Panel,
+        onBackground = Color.White,
         onSurface = Color.White
     )) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f)) {
-                    when (Destination.entries[selected]) {
-                        Destination.Home -> HomeScreen(onNavigate = { selected = it })
-                        Destination.Flags -> FlagsScreen(flags = flags)
-                        Destination.Customize -> CustomizeScreen(
-                            selectedTheme = selectedTheme,
-                            onThemeSelected = { selectedTheme = it }
+        Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    when (Page.entries[currentPage]) {
+                        Page.Home -> HomeScreen(
+                            palette = palette,
+                            flagCount = flags.size,
+                            profileCount = profiles.size,
+                            onNavigate = { currentPage = it },
+                            onLaunchRoblox = {
+                                val intent = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
+                                if (intent == null) {
+                                    toast("Roblox não está instalado ou não pode ser aberto.")
+                                    record("Tentativa de abrir Roblox: aplicativo não encontrado")
+                                } else {
+                                    runCatching { context.startActivity(intent) }
+                                        .onSuccess { record("Roblox aberto pelo Bloxium") }
+                                        .onFailure { toast("Não foi possível abrir o Roblox.") }
+                                }
+                            }
                         )
-                        Destination.Profiles -> ProfilesScreen()
-                        Destination.More -> SystemScreen()
+                        Page.Flags -> FlagsScreen(
+                            palette = palette,
+                            flags = flags,
+                            onAdd = { editingFlag = null; showFlagEditor = true },
+                            onEdit = { editingFlag = it; showFlagEditor = true },
+                            onDelete = { target ->
+                                persistFlags(flags.filterNot { it.id == target.id }, "FastFlag removida: " + target.name)
+                            },
+                            onToggle = { target, enabled ->
+                                persistFlags(flags.map { if (it.id == target.id) it.copy(enabled = enabled) else it }, "Estado local alterado: " + target.name)
+                            },
+                            onImport = { importFlagsDocument.launch(arrayOf("application/json", "text/json", "text/plain")) },
+                            onExport = {
+                                exportPayload = store.exportFlags(flags)
+                                createDocument.launch("bloxium-fastflags.json")
+                            },
+                            onValidate = {
+                                val invalid = flags.count { !FlagValidator.validate(it.name, it.value).valid }
+                                toast("Validação concluída: " + invalid + " configuração(ões) com erro de formato.")
+                                record("Validação local executada em " + flags.size + " FastFlags")
+                            },
+                            onSave = { entry ->
+                                val duplicate = flags.any { it.name.equals(entry.name, true) && it.id != entry.id }
+                                if (duplicate) {
+                                    toast("Já existe uma configuração com esse nome.")
+                                } else {
+                                    val updated = if (flags.any { it.id == entry.id }) {
+                                        flags.map { if (it.id == entry.id) entry else it }
+                                    } else flags + entry
+                                    persistFlags(updated, "FastFlag salva localmente: " + entry.name)
+                                    showFlagEditor = false
+                                }
+                            }
+                        )
+                        Page.Customize -> CustomizeScreen(
+                            palette = palette,
+                            selected = themeIndex,
+                            animations = animations,
+                            onSelectTheme = {
+                                themeIndex = it
+                                store.saveTheme(it)
+                                record("Tema alterado para " + listOf("Violeta", "Noite azul", "Rosa", "Turquesa")[it])
+                            },
+                            onAnimations = {
+                                animations = it
+                                store.saveAnimations(it)
+                                record("Animações " + if (it) "ativadas" else "desativadas")
+                            }
+                        )
+                        Page.Profiles -> ProfilesScreen(
+                            palette = palette,
+                            profiles = profiles,
+                            activeFlagCount = flags.size,
+                            onCreate = { showProfileDialog = true },
+                            onLoad = { profile ->
+                                persistFlags(profile.flags, "Perfil carregado localmente: " + profile.name)
+                                toast("Perfil carregado.")
+                            },
+                            onDelete = { profile ->
+                                profiles = profiles.filterNot { it.id == profile.id }
+                                store.saveProfiles(profiles)
+                                record("Perfil removido: " + profile.name)
+                            }
+                        )
+                        Page.System -> SystemScreen(
+                            palette = palette,
+                            logs = logs,
+                            onExportBackup = {
+                                exportPayload = store.exportBackup(flags, profiles)
+                                createDocument.launch("bloxium-backup.json")
+                            },
+                            onImportBackup = {
+                                importBackupDocument.launch(arrayOf("application/json", "text/json", "text/plain"))
+                            },
+                            onClearLogs = {
+                                store.clearLogs()
+                                logs = emptyList()
+                                toast("Logs do Bloxium apagados.")
+                            },
+                            onRefreshLogs = { logs = store.loadLogs() }
+                        )
                     }
                 }
-                NavigationBar(
-                    containerColor = Color(0xFF17131E),
-                    contentColor = PurpleLight
-                ) {
-                    Destination.entries.forEachIndexed { index, destination ->
+
+                NavigationBar(containerColor = palette.panel, contentColor = palette.accentSoft) {
+                    Page.entries.forEachIndexed { index, page ->
                         NavigationBarItem(
-                            selected = selected == index,
-                            onClick = { selected = index },
-                            icon = { Icon(destination.icon, contentDescription = destination.label) },
-                            label = { Text(destination.label, fontSize = 10.sp) }
+                            selected = currentPage == index,
+                            onClick = { currentPage = index },
+                            icon = { Icon(page.icon, contentDescription = page.label) },
+                            label = { Text(page.label, fontSize = 9.sp, maxLines = 1) }
                         )
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun PageHeader(title: String, subtitle: String) {
-    Column(modifier = Modifier.padding(bottom = 20.dp)) {
-        Text(title, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Spacer(Modifier.height(5.dp))
-        Text(subtitle, fontSize = 13.sp, color = Muted)
+    if (showFlagEditor) {
+        FlagEditorDialog(
+            palette = palette,
+            existing = editingFlag,
+            onDismiss = { showFlagEditor = false },
+            onSave = { entry ->
+                val duplicate = flags.any { it.name.equals(entry.name, true) && it.id != entry.id }
+                if (duplicate) toast("Já existe uma configuração com esse nome.")
+                else {
+                    val updated = if (flags.any { it.id == entry.id }) flags.map { if (it.id == entry.id) entry else it } else flags + entry
+                    persistFlags(updated, "FastFlag salva localmente: " + entry.name)
+                    showFlagEditor = false
+                }
+            }
+        )
+    }
+
+    if (showProfileDialog) {
+        ProfileNameDialog(
+            palette = palette,
+            onDismiss = { showProfileDialog = false },
+            onCreate = { name ->
+                val profile = UserProfile(name = name, flags = flags.toList())
+                profiles = profiles + profile
+                store.saveProfiles(profiles)
+                record("Perfil criado: " + name)
+                showProfileDialog = false
+                toast("Perfil criado.")
+            }
+        )
     }
 }
 
 @Composable
-private fun HomeScreen(onNavigate: (Int) -> Unit) {
+private fun PageHeader(palette: AppPalette, title: String, subtitle: String) {
+    Column(Modifier.padding(bottom = 18.dp)) {
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, fontSize = 12.sp, color = Color(0xFFAAA2B7))
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    palette: AppPalette,
+    flagCount: Int,
+    profileCount: Int,
+    onNavigate: (Int) -> Unit,
+    onLaunchRoblox: () -> Unit
+) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val roblox = remember(refresh) { detectRoblox(context) }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 28.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 25.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Purple),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(palette.accent), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Memory, contentDescription = null, tint = Color.White, modifier = Modifier.size(25.dp))
                 }
                 Spacer(Modifier.width(11.dp))
                 Column {
                     Text("BLOXIUM", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                    Text("ANDROID COMPANION", fontSize = 9.sp, color = Muted, letterSpacing = 1.5.sp)
+                    Text("ANDROID COMPANION", fontSize = 9.sp, color = palette.accentSoft, letterSpacing = 1.4.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(36.dp).clip(CircleShape).background(PanelSoft), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Info, contentDescription = "Informações", tint = PurpleLight)
+                Text("0.1.0", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(23.dp)) {
+                Column(Modifier.fillMaxWidth().padding(19.dp)) {
+                    Text("ROBLOX, ORGANIZADO.", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Seu espaço para
+configurações e perfis.", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Gerencie seus rascunhos, personalize o Bloxium e mantenha seus perfis salvos no aparelho.", color = Color(0xFFD3CCDC), fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
         }
         item {
-            Spacer(Modifier.height(4.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2040)),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("SEU ROBLOX, DO SEU JEITO", color = PurpleLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Spacer(Modifier.height(9.dp))
-                    Text("Tudo organizado.
-Do seu jeito.", fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(9.dp))
-                    Text("Gerencie seus perfis e preferências em um só lugar.", color = Color(0xFFD1C8DF), fontSize = 13.sp)
-                    Spacer(Modifier.height(18.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.VerifiedUser, tint = Good, modifier = Modifier.size(16.dp), contentDescription = null)
-                        Spacer(Modifier.width(7.dp))
-                        Text("Companion independente", fontSize = 11.sp, color = Color.White)
+                        Icon(if (roblox.installed) Icons.Filled.CheckCircle else Icons.Filled.Warning, contentDescription = null, tint = if (roblox.installed) Color(0xFF65D6A0) else Color(0xFFFFC56D))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (roblox.installed) "Roblox detectado" else "Roblox não detectado", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(roblox.detail, color = Color(0xFFAAA2B7), fontSize = 10.sp)
+                        }
+                        Icon(Icons.Filled.Refresh, contentDescription = "Atualizar", tint = palette.accentSoft,
+                            modifier = Modifier.clickable { refresh++ }.padding(5.dp))
+                    }
+                    if (roblox.installed) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Versão: " + roblox.version, fontSize = 10.sp, color = palette.accentSoft)
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = onLaunchRoblox, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Abrir Roblox")
+                        }
+                    } else {
+                        Spacer(Modifier.height(7.dp))
+                        Text("Instale o Roblox pela loja oficial para usar este atalho.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
                     }
                 }
             }
         }
         item {
-            Text("VISÃO GERAL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("Versão", "0.1.0", "Prévia", Modifier.weight(1f))
-                StatCard("Perfis", "01", "Local", Modifier.weight(1f))
-                StatCard("Flags", "03", "Rascunhos", Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                StatCard(palette, "FastFlags", flagCount.toString(), Modifier.weight(1f))
+                StatCard(palette, "Perfis", profileCount.toString(), Modifier.weight(1f))
+                StatCard(palette, "Validador", if (NativeBridge.available) "Rust" else "Local", Modifier.weight(1f))
             }
         }
         item {
-            Text("ATALHOS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(2.dp))
-            QuickAction(Icons.Filled.Bolt, "Gerenciador de FastFlags", "Validar e organizar configurações", Purple) { onNavigate(1) }
-            QuickAction(Icons.Filled.ColorLens, "Personalização", "Temas, cores e aparência", Color(0xFFDB8BFF)) { onNavigate(2) }
-            QuickAction(Icons.Filled.Folder, "Meus perfis", "Organize configurações salvas", Color(0xFF7FC9FF)) { onNavigate(3) }
+            Text("ATALHOS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFAAA2B7), letterSpacing = 1.5.sp)
+            QuickAction(palette, Icons.Filled.Bolt, "Gerenciador de FastFlags", "Editar, validar e exportar JSON", 1) { onNavigate(1) }
+            QuickAction(palette, Icons.Filled.Palette, "Personalização", "Temas do próprio Bloxium", 2) { onNavigate(2) }
+            QuickAction(palette, Icons.Filled.Folder, "Perfis", "Salvar e recuperar conjuntos", 3) { onNavigate(3) }
+            QuickAction(palette, Icons.Filled.Settings, "Sistema e backup", "Diagnóstico, logs e cópias", 4) { onNavigate(4) }
         }
         item {
-            Text("As configurações exibidas aqui são locais. A aplicação no Roblox só será indicada quando houver compatibilidade e suporte comprovados.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Text("As FastFlags são mantidas como configurações locais. O Bloxium não altera os arquivos privados do Roblox nem afirma que uma flag foi aplicada ao jogo.", color = Color(0xFFAAA2B7), fontSize = 10.sp, lineHeight = 15.sp)
         }
     }
 }
 
 @Composable
-private fun StatCard(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, color = Muted, fontSize = 10.sp)
+private fun StatCard(palette: AppPalette, title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.padding(11.dp)) {
+            Text(title, color = Color(0xFFAAA2B7), fontSize = 9.sp)
             Spacer(Modifier.height(7.dp))
-            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(detail, color = PurpleLight, fontSize = 9.sp)
+            Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, title: String, subtitle: String, tint: Color, onClick: () -> Unit) {
+private fun QuickAction(palette: AppPalette, icon: ImageVector, title: String, subtitle: String, target: Int, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel)
-            .clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(15.dp))
+            .background(palette.panel).clickable(onClick = onClick).padding(13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tint)
+        Box(Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(palette.accent.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = palette.accentSoft)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(subtitle, color = Muted, fontSize = 10.sp)
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 10.sp, color = Color(0xFFAAA2B7))
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Muted)
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFFAAA2B7))
     }
 }
 
 @Composable
-private fun FlagsScreen(flags: MutableList<Pair<String, Boolean>>) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 26.dp)) {
-        PageHeader("FastFlags", "Gerencie e valide seus rascunhos.")
-        Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(16.dp)) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.VerifiedUser, tint = PurpleLight)
-                Spacer(Modifier.width(10.dp))
+private fun FlagsScreen(
+    palette: AppPalette,
+    flags: List<FlagEntry>,
+    onAdd: () -> Unit,
+    onEdit: (FlagEntry) -> Unit,
+    onDelete: (FlagEntry) -> Unit,
+    onToggle: (FlagEntry, Boolean) -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onValidate: () -> Unit,
+    onSave: (FlagEntry) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<FlagEntry?>(null) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 23.dp)) {
+        PageHeader(palette, "FastFlags", "Editor local com validação de formato.")
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(16.dp)) {
+            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Shield, tint = palette.accentSoft)
+                Spacer(Modifier.width(9.dp))
                 Column {
-                    Text("Validação antes de aplicar", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("A interface ainda não aplica flags ao Roblox.", color = Muted, fontSize = 10.sp)
+                    Text("Validação antes de qualquer uso", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Formato válido não confirma suporte no Roblox.", fontSize = 10.sp, color = Color(0xFFD3CCDC))
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SUAS CONFIGURAÇÕES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-            Spacer(Modifier.weight(1f))
-            Text("${flags.size} itens", color = PurpleLight, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Button(onClick = onAdd, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Adicionar")
+            }
+            OutlinedButton(onClick = onValidate, modifier = Modifier.weight(1f)) { Text("Validar tudo") }
         }
-        Spacer(Modifier.height(8.dp))
-        flags.forEachIndexed { index, entry ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.first, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Não verificada • Rascunho local", fontSize = 10.sp, color = Muted)
-                    }
-                    Switch(
-                        checked = entry.second,
-                        onCheckedChange = { enabled -> flags[index] = entry.first to enabled }
-                    )
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.FileUpload, contentDescription = null)
+                Spacer(Modifier.width(5.dp))
+                Text("Importar")
+            }
+            OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.FileDownload, contentDescription = null)
+                Spacer(Modifier.width(5.dp))
+                Text("Exportar")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Pesquisar por nome") }
+        )
+        Spacer(Modifier.height(10.dp))
+        if (flags.isEmpty()) {
+            EmptyState(palette, "Nenhuma FastFlag salva", "Toque em Adicionar ou importe um JSON para começar.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(flags.filter { it.name.contains(search, true) }, key = { it.id }) { flag ->
+                    val validation = FlagValidator.validate(flag.name, flag.value)
+                    FlagCard(palette, flag, validation, onEdit = { onEdit(flag) }, onDelete = { pendingDelete = flag }, onToggle = { onToggle(flag, it) })
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text("O status de compatibilidade será calculado pelo validador real em uma etapa futura. Um formato JSON correto, sozinho, não prova que uma FastFlag é suportada.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+    }
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Remover FastFlag?") },
+            text = { Text("A configuração " + target.name + " será removida do armazenamento local.") },
+            confirmButton = {
+                TextButton(onClick = { onDelete(target); pendingDelete = null }) { Text("Remover") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+            containerColor = palette.panel
+        )
     }
 }
 
 @Composable
-private fun CustomizeScreen(selectedTheme: Int, onThemeSelected: (Int) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        PageHeader("Personalização", "Ajuste a aparência do Bloxium.")
-        Text("TEMA DO APLICATIVO", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        Spacer(Modifier.height(12.dp))
-        val themes = listOf("Violeta", "Meia-noite", "Ametista")
-        val colors = listOf(Color(0xFF9B6DFF), Color(0xFF8585A5), Color(0xFFCE78E8))
-        themes.forEachIndexed { index, name ->
+private fun FlagCard(
+    palette: AppPalette,
+    flag: FlagEntry,
+    validation: FlagValidation,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggle: (Boolean) -> Unit
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(flag.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Valor: " + flag.value, fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                }
+                Switch(checked = flag.enabled, onCheckedChange = onToggle)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (validation.valid) Icons.Filled.Warning else Icons.Filled.Error,
+                    contentDescription = null,
+                    tint = if (validation.valid) Color(0xFFFFC56D) else Color(0xFFFF7777),
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(validation.message, fontSize = 9.sp, color = if (validation.valid) Color(0xFFFFD58B) else Color(0xFFFF9999), modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp)); Text("Editar")
+                }
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFFF8888))
+                    Spacer(Modifier.width(4.dp)); Text("Remover")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlagEditorDialog(
+    palette: AppPalette,
+    existing: FlagEntry?,
+    onDismiss: () -> Unit,
+    onSave: (FlagEntry) -> Unit
+) {
+    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var value by remember(existing?.id) { mutableStateOf(existing?.value ?: "") }
+    var enabled by remember(existing?.id) { mutableStateOf(existing?.enabled ?: true) }
+    val validation = FlagValidator.validate(name, value)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Nova FastFlag" else "Editar FastFlag") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("Nome da flag") }, singleLine = true)
+                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Valor") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ativa no perfil local", modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Text(validation.message, color = if (validation.valid) Color(0xFFFFC56D) else Color(0xFFFF8888), fontSize = 10.sp)
+                Text("A validação verifica somente nome e tipo do valor. Ela não confirma se o Roblox reconhece essa flag.", color = Color(0xFFAAA2B7), fontSize = 10.sp)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(FlagEntry(id = existing?.id ?: UUID.randomUUID().toString(), name = name, value = value, enabled = enabled))
+            }, enabled = name.isNotBlank() && value.isNotBlank()) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = palette.panel
+    )
+}
+
+@Composable
+private fun CustomizeScreen(
+    palette: AppPalette,
+    selected: Int,
+    animations: Boolean,
+    onSelectTheme: (Int) -> Unit,
+    onAnimations: (Boolean) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp)) {
+        PageHeader(palette, "Aparência", "Personalize o próprio Bloxium.")
+        Text("TEMAS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(10.dp))
+        val names = listOf("Violeta", "Noite azul", "Rosa", "Turquesa")
+        palettes.forEachIndexed { index, item ->
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(16.dp))
-                    .background(if (selectedTheme == index) PanelSoft else Panel)
-                    .clickable { onThemeSelected(index) }.padding(15.dp),
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (selected == index) palette.panelAlt else palette.panel)
+                    .clickable { onSelectTheme(index) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(colors[index]))
+                Box(Modifier.size(34.dp).clip(CircleShape).background(item.accent))
                 Spacer(Modifier.width(12.dp))
-                Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                if (selectedTheme == index) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = PurpleLight)
+                Text(names[index], modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (selected == index) Icon(Icons.Filled.CheckCircle, contentDescription = "Selecionado", tint = palette.accentSoft)
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("OUTRAS OPÇÕES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        Spacer(Modifier.height(10.dp))
-        PreferenceRow("Fundos personalizados", "Escolha uma imagem para o Bloxium", Icons.Filled.ColorLens)
-        PreferenceRow("Animações da interface", "Controles visuais do aplicativo", Icons.Filled.Tune)
-        Text("Essas opções alteram somente o Bloxium, não a aparência interna do Roblox.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-    }
-}
-
-@Composable
-private fun ProfilesScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        PageHeader("Perfis", "Separe seus conjuntos de preferências.")
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Purple.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Folder, contentDescription = null, tint = PurpleLight)
-                }
-                Spacer(Modifier.width(12.dp))
+        Text("COMPORTAMENTO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Perfil padrão", fontWeight = FontWeight.SemiBold)
-                    Text("Configurações locais", color = Muted, fontSize = 11.sp)
+                    Text("Animações da interface", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Preferência salva neste aparelho.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
                 }
-                Text("ATIVO", color = Good, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Switch(checked = animations, onCheckedChange = onAnimations)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("A criação, duplicação e exportação de perfis será conectada ao armazenamento local nas próximas etapas.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-    }
-}
-
-@Composable
-private fun SystemScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        PageHeader("Sistema", "Informações e diagnóstico do Bloxium.")
-        PreferenceRow("Diagnóstico", "Verificar informações do aplicativo", Icons.Filled.Memory)
-        PreferenceRow("Logs", "Registro de eventos do Bloxium", Icons.Filled.Info)
-        PreferenceRow("Configurações", "Preferências gerais do companion", Icons.Filled.Settings)
         Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Bloxium 0.1.0", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(5.dp))
-                Text("Interface inicial • Android", color = Muted, fontSize = 11.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("O Bloxium é um aplicativo companion independente. Ele não substitui nem modifica o cliente Roblox.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            }
-        }
+        Text("As opções desta tela mudam somente a aparência e o comportamento do Bloxium; elas não alteram o visual interno do Roblox.", color = Color(0xFFAAA2B7), fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
 @Composable
-private fun PreferenceRow(title: String, subtitle: String, icon: ImageVector) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(15.dp))
-            .background(Panel).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = PurpleLight)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 10.sp, color = Muted)
+private fun ProfilesScreen(
+    palette: AppPalette,
+    profiles: List<UserProfile>,
+    activeFlagCount: Int,
+    onCreate: () -> Unit,
+    onLoad: (UserProfile) -> Unit,
+    onDelete: (UserProfile) -> Unit
+) {
+    var pendingDelete by remember { mutableStateOf<UserProfile?>(null) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 23.dp)) {
+        PageHeader(palette, "Perfis", "Salve e recupere conjuntos locais.")
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Configuração atual", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(activeFlagCount.toString() + " FastFlags no conjunto atual", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Criar perfil salva uma cópia deste conjunto.", color = Color(0xFFD3CCDC), fontSize = 10.sp)
+            }
         }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(6.dp)); Text("Salvar configuração como perfil")
+        }
+        Spacer(Modifier.height(10.dp))
+        if (profiles.isEmpty()) {
+            EmptyState(palette, "Nenhum perfil salvo", "Crie um perfil para guardar uma cópia das suas configurações.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(profiles, key = { it.id }) { profile ->
+                    Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
+                        Column(Modifier.padding(13.dp)) {
+                            Text(profile.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(profile.flags.size.toString() + " FastFlags · " + profile.createdAt.toString(), fontSize = 9.sp, color = Color(0xFFAAA2B7))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { onLoad(profile) }) { Text("Carregar") }
+                                TextButton(onClick = { pendingDelete = profile }) { Text("Excluir", color = Color(0xFFFF8888)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pendingDelete?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Excluir perfil?") },
+            text = { Text("O perfil " + profile.name + " será removido do aparelho.") },
+            confirmButton = { TextButton(onClick = { onDelete(profile); pendingDelete = null }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+            containerColor = palette.panel
+        )
+    }
+}
+
+@Composable
+private fun ProfileNameDialog(
+    palette: AppPalette,
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Novo perfil") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Nome do perfil") },
+                singleLine = true
+            )
+        },
+        confirmButton = { Button(onClick = { onCreate(name.trim()) }, enabled = name.isNotBlank()) { Text("Salvar perfil") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = palette.panel
+    )
+}
+
+@Composable
+private fun SystemScreen(
+    palette: AppPalette,
+    logs: List<String>,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onClearLogs: () -> Unit,
+    onRefreshLogs: () -> Unit
+) {
+    val context = LocalContext.current
+    val roblox = remember { detectRoblox(context) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        PageHeader(palette, "Sistema", "Diagnóstico, backup e logs locais.")
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("DIAGNÓSTICO DO APARELHO", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(9.dp))
+                InfoLine("Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+                InfoLine("Arquitetura", Build.SUPPORTED_ABIS.firstOrNull() ?: "Desconhecida")
+                InfoLine("Roblox", if (roblox.installed) "Instalado · " + roblox.version else "Não detectado")
+                InfoLine("Núcleo Rust", if (NativeBridge.available) "Carregado" else "Fallback Kotlin ativo")
+                InfoLine("Armazenamento", "Preferências privadas do Bloxium")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("BACKUP E RESTAURAÇÃO", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(13.dp)) {
+                Text("Backup completo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Inclui FastFlags locais, perfis e preferências de aparência.", fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null)
+                        Spacer(Modifier.width(4.dp)); Text("Exportar")
+                    }
+                    OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null)
+                        Spacer(Modifier.width(4.dp)); Text("Restaurar")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("LOGS DO BLOXIUM", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onRefreshLogs) { Icon(Icons.Filled.Refresh, contentDescription = null); Text("Atualizar") }
+            TextButton(onClick = onClearLogs) { Icon(Icons.Filled.Delete, contentDescription = null); Text("Limpar") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+            if (logs.isEmpty()) {
+                Text("Nenhum evento registrado ainda.", modifier = Modifier.padding(14.dp), color = Color(0xFFAAA2B7), fontSize = 11.sp)
+            } else {
+                Column(Modifier.padding(12.dp)) {
+                    logs.take(30).forEach { line ->
+                        Text(line, fontSize = 9.sp, color = Color(0xFFD3CCDC), modifier = Modifier.padding(vertical = 3.dp))
+                        Divider(color = Color(0xFF39313F))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("O Bloxium não lê o logcat de outros aplicativos, não acessa pastas privadas do Roblox e não injeta código no jogo. O diagnóstico acima consulta somente informações públicas do pacote instalado.", color = Color(0xFFAAA2B7), fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 10.sp, color = Color(0xFFAAA2B7), modifier = Modifier.weight(1f))
+        Text(value, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun EmptyState(palette: AppPalette, title: String, description: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.Info, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(description, fontSize = 10.sp, color = Color(0xFFAAA2B7))
+        }
+    }
+}
+
+private fun detectRoblox(context: Context): RobloxInfo {
+    val manager = context.packageManager
+    return try {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            manager.getPackageInfo("com.roblox.client", PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            manager.getPackageInfo("com.roblox.client", 0)
+        }
+        RobloxInfo(true, info.versionName ?: "Versão não informada", "Pacote com.roblox.client encontrado")
+    } catch (_: PackageManager.NameNotFoundException) {
+        RobloxInfo(false, "-", "Pacote oficial não encontrado neste aparelho")
+    } catch (error: Exception) {
+        RobloxInfo(false, "-", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
     }
 }
