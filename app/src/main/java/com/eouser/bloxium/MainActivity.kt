@@ -267,7 +267,7 @@ private fun BloxiumApp() {
                                 createDocument.launch("bloxium-fastflags.json")
                             },
                             onValidate = {
-                                val invalid = flags.count { !FlagValidator.validate(it.name, it.value).valid }
+                                val invalid = flags.count { !validateFlagSet(it, flags).valid }
                                 toast("Validação concluída: " + invalid + " configuração(ões) com erro de formato.")
                                 record("Validação local executada em " + flags.size + " FastFlags")
                             },
@@ -573,7 +573,7 @@ private fun FlagsScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                 items(flags.filter { it.name.contains(search, true) }, key = { it.id }) { flag ->
-                    val validation = FlagValidator.validate(flag.name, flag.value)
+                    val validation = validateFlagSet(flag, flags)
                     FlagCard(palette, flag, validation, onEdit = { onEdit(flag) }, onDelete = { pendingDelete = flag }, onToggle = { onToggle(flag, it) })
                 }
             }
@@ -896,4 +896,13 @@ private fun detectRoblox(context: Context): RobloxInfo {
     } catch (error: Exception) {
         RobloxInfo(false, "-", "Não foi possível consultar o pacote: " + (error.message ?: "erro"))
     }
+}
+
+
+private fun validateFlagSet(flag: FlagEntry, allFlags: List<FlagEntry>): FlagValidation {
+    val duplicates = allFlags.count { it.name.equals(flag.name, ignoreCase = true) }
+    if (duplicates > 1) {
+        return FlagValidation("CONFLICT", "Conflito: este nome aparece mais de uma vez na lista.")
+    }
+    return FlagValidator.validate(flag.name, flag.value)
 }
