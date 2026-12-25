@@ -228,8 +228,8 @@ private fun BloxiumApp() {
             runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: error("Não foi possível ler o arquivo.")
-            }.mapCatching { store.importBackup(it) }
-                .onSuccess { backup ->
+            }.mapCatching { raw -> raw to store.importBackup(raw) }
+                .onSuccess { (raw, backup) ->
                     flags = backup.flags
                     profiles = backup.profiles
                     themeIndex = backup.theme
@@ -238,6 +238,11 @@ private fun BloxiumApp() {
                     store.saveProfiles(profiles)
                     store.saveTheme(themeIndex)
                     store.saveAnimations(animations)
+                    val restoredAccent = JSONObject(raw).optString("customAccent", customAccent)
+                    if (Regex("^#([0-9A-Fa-f]{6})$").matches(restoredAccent)) {
+                        customAccent = restoredAccent
+                        extras.setCustomAccent(restoredAccent)
+                    }
                     record("Backup restaurado")
                     toast("Backup restaurado com sucesso.")
                 }
@@ -449,7 +454,9 @@ private fun BloxiumApp() {
                             onOpenRobloxStore = openRobloxStore,
                             onOpenBloxiumReleases = openBloxiumReleases,
                             onExportBackup = {
-                                exportPayload = store.exportBackup(flags, profiles)
+                                exportPayload = JSONObject(store.exportBackup(flags, profiles))
+                                    .put("customAccent", extras.customAccent())
+                                    .toString(2)
                                 createDocument.launch("bloxium-backup.json")
                             },
                             onImportBackup = {
