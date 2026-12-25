@@ -17,7 +17,7 @@ data class SessionLaunch(
 class ExtraStore(context: Context) {
     private val prefs = context.getSharedPreferences("bloxium_extras", Context.MODE_PRIVATE)
 
-    fun activityTrackingEnabled(): Boolean = prefs.getBoolean("activity_tracking", true)
+    fun activityTrackingEnabled(): Boolean = prefs.getBoolean("activity_tracking", false)
     fun setActivityTrackingEnabled(value: Boolean) {
         prefs.edit().putBoolean("activity_tracking", value).apply()
     }
