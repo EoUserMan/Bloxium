@@ -51,7 +51,7 @@ object FlagValidator {
 
     private fun validateInKotlin(name: String, value: String): String {
         if (name.length !in 6..128 ||
-            !Regex("^(DFFlag|FFlag|DFInt|FInt|DFFloat|FFloat|DFString|FString|DFLog|FLog)[A-Za-z0-9_]+$").matches(name)
+            !Regex("^(DFFlag|FFlag|DFInt|FInt|DFFloat|FFloat|DFString|FString)[A-Za-z0-9_]+$").matches(name)
         ) return "INVALID_NAME"
 
         val valid = when {
@@ -61,8 +61,7 @@ object FlagValidator {
                 value.toLongOrNull() != null
             name.startsWith("DFFloat") || name.startsWith("FFloat") ->
                 value.toDoubleOrNull()?.isFinite() == true
-            name.startsWith("DFString") || name.startsWith("FString") ||
-                name.startsWith("DFLog") || name.startsWith("FLog") ->
+            name.startsWith("DFString") || name.startsWith("FString") ->
                 value.length <= 4096 && !value.contains('\u0000')
             else -> false
         }
