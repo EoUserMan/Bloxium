@@ -86,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -152,6 +153,11 @@ private fun BloxiumApp() {
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
     val extras = remember { ExtraStore(context) }
+    val shizuku = remember { BloxiumShizukuController(context.applicationContext) }
+    DisposableEffect(shizuku) {
+        shizuku.start()
+        onDispose { shizuku.close() }
+    }
 
     var currentPage by remember { mutableIntStateOf(0) }
     var flags by remember { mutableStateOf(store.loadFlags()) }
@@ -299,6 +305,16 @@ private fun BloxiumApp() {
         }
     }
 
+    fun openShizuku() {
+        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        if (launch != null) {
+            runCatching { context.startActivity(launch) }.onFailure { toast("Não foi possível abrir o Shizuku.") }
+        } else {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))) }
+                .onFailure { toast("Não foi possível abrir o site do Shizuku.") }
+        }
+    }
+
     fun openRobloxStore() {
         val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.roblox.client"))
         runCatching { context.startActivity(market) }.onFailure {
@@ -374,6 +390,33 @@ private fun BloxiumApp() {
                         )
                         Page.Roblox -> RobloxSettingsScreen(
                             palette = palette,
+                            flags = flags,
+                            shizukuState = shizuku.state,
+                            onOpenShizuku = ::openShizuku,
+                            onConnectShizuku = { shizuku.connect() },
+                            onRefreshShizuku = { shizuku.refresh() },
+                            onTestShizuku = {
+                                shizuku.testAccess { result ->
+                                    result.onSuccess { message -> toast("Acesso Shizuku verificado."); record("Diagnóstico Shizuku concluído") }
+                                    result.onFailure { error -> toast("Teste falhou: " + (error.message ?: "erro")); record("Diagnóstico Shizuku falhou") }
+                                }
+                            },
+                            onApplyFastFlags = {
+                                runCatching { buildFastFlagJson(flags.filter { it.enabled }) }
+                                    .onSuccess { payload ->
+                                        shizuku.apply(payload) { result ->
+                                            result.onSuccess { message -> toast("Arquivo FastFlags gravado e conferido."); record("FastFlags gravadas e verificadas via Shizuku") }
+                                            result.onFailure { error -> toast("Falha ao aplicar: " + (error.message ?: "erro")); record("Falha ao gravar FastFlags via Shizuku") }
+                                        }
+                                    }
+                                    .onFailure { error -> toast("Configuração inválida: " + (error.message ?: "erro")) }
+                            },
+                            onRestoreFastFlags = {
+                                shizuku.restore { result ->
+                                    result.onSuccess { message -> toast("Backup restaurado."); record("Backup de FastFlags restaurado via Shizuku") }
+                                    result.onFailure { error -> toast("Não foi possível restaurar: " + (error.message ?: "erro")); record("Falha ao restaurar backup de FastFlags") }
+                                }
+                            },
                             onLaunchRoblox = ::launchRoblox
                         )
                         Page.Profiles -> ProfilesScreen(
@@ -828,6 +871,14 @@ private fun FlagEditorDialog(
 @Composable
 private fun RobloxSettingsScreen(
     palette: AppPalette,
+    flags: List<FlagEntry>,
+    shizukuState: ShizukuUiState,
+    onOpenShizuku: () -> Unit,
+    onConnectShizuku: () -> Unit,
+    onRefreshShizuku: () -> Unit,
+    onTestShizuku: () -> Unit,
+    onApplyFastFlags: () -> Unit,
+    onRestoreFastFlags: () -> Unit,
     onLaunchRoblox: () -> Unit
 ) {
     var selectedPreset by remember { mutableIntStateOf(1) }
@@ -836,18 +887,79 @@ private fun RobloxSettingsScreen(
         Triple("Equilibrado", "Deixa o Roblox ajustar", "Dentro de uma experiência: Menu do Roblox → Configurações → Modo de gráficos → Automático."),
         Triple("Qualidade visual", "Prioriza os detalhes", "Dentro de uma experiência: Menu do Roblox → Configurações → Modo de gráficos → Manual. Depois aumente Qualidade gráfica, observando o desempenho do aparelho.")
     )
+    val shizukuLabel = when {
+        !shizukuState.binderAlive -> "Shizuku não está iniciado"
+        !shizukuState.permissionGranted -> "Permissão do Bloxium pendente"
+        !shizukuState.connected -> "Permissão concedida · conectando serviço"
+        else -> "Conectado · UID " + shizukuState.uid
+    }
+    val enabledFlags = flags.count { it.enabled }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        PageHeader(palette, "Personalização do Roblox", "Ajustes que são controlados pelo próprio jogo.")
+        PageHeader(palette, "Personalização do Roblox", "Perfis gráficos e FastFlags com Shizuku.")
+
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(17.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                Text("INTEGRAÇÃO SHIZUKU", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(7.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (shizukuState.connected) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = if (shizukuState.connected) Color(0xFF65D6A0) else Color(0xFFFFC56D)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(shizukuLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(shizukuState.message, fontSize = 10.sp, color = Color(0xFFD3CCDC), lineHeight = 15.sp)
+                    }
+                    Icon(Icons.Filled.Refresh, contentDescription = "Atualizar estado", tint = palette.accentSoft,
+                        modifier = Modifier.clickable { onRefreshShizuku() }.padding(5.dp))
+                }
+                if (shizukuState.connected) {
+                    Spacer(Modifier.height(7.dp))
+                    InfoLine("Identidade", if (shizukuState.uid == 0) "Root" else "Shell / ADB")
+                    InfoLine("Destino", "/data/local/tmp/ClientAppSettings.json")
+                    InfoLine("FastFlags ativas no editor", enabledFlags.toString())
+                }
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenShizuku, modifier = Modifier.weight(1f)) {
+                        Text("Abrir Shizuku")
+                    }
+                    Button(onClick = onConnectShizuku, modifier = Modifier.weight(1f)) {
+                        Text(if (shizukuState.permissionGranted) "Conectar" else "Permitir acesso")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onTestShizuku, enabled = shizukuState.connected, modifier = Modifier.weight(1f)) {
+                        Text("Testar gravação")
+                    }
+                    OutlinedButton(onClick = onRestoreFastFlags, enabled = shizukuState.connected, modifier = Modifier.weight(1f)) {
+                        Text("Restaurar backup")
+                    }
+                }
+                Button(onClick = onApplyFastFlags, enabled = shizukuState.connected, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Aplicar $enabledFlags FastFlags ativadas")
+                }
+                Text(
+                    "O Bloxium grava o JSON, relê o arquivo e compara o conteúdo. Isso confirma a gravação no dispositivo, mas não prova que toda versão do Roblox carregue esse caminho. Teste o resultado dentro do jogo.",
+                    fontSize = 10.sp, color = Color(0xFFFFD58B), lineHeight = 15.sp
+                )
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(17.dp)) {
             Column(Modifier.fillMaxWidth().padding(15.dp)) {
                 Text("CONFIGURAÇÕES NATIVAS", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("Escolha um perfil visual para orientar o ajuste dos gráficos do Roblox.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("O Bloxium não modifica o jogo por fora. Você confirma o ajuste no menu oficial do Roblox.", fontSize = 10.sp, color = Color(0xFFD3CCDC), lineHeight = 15.sp)
+                Text("Você confirma esses ajustes no menu oficial do Roblox.", fontSize = 10.sp, color = Color(0xFFD3CCDC), lineHeight = 15.sp)
             }
         }
 
@@ -886,9 +998,9 @@ private fun RobloxSettingsScreen(
 
         Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text("IMPORTANTE SOBRE FASTFLAGS", fontSize = 10.sp, color = Color(0xFFFFD58B), fontWeight = FontWeight.Bold)
+                Text("SOBRE AS FASTFLAGS", fontSize = 10.sp, color = Color(0xFFFFD58B), fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
-                Text("No Android, o Roblox mantém os arquivos internos em uma área privada. O Bloxium não consegue aplicar FastFlags diretamente nessa área sem acesso que o Android não concede a outros aplicativos. As opções do editor continuam sendo rascunhos e exportações.", fontSize = 10.sp, color = Color(0xFFAAA2B7), lineHeight = 15.sp)
+                Text("O Roblox mantém uma lista oficial de FastFlags locais aceitas. Chaves fora dessa lista podem ser ignoradas mesmo quando o arquivo foi gravado corretamente. O Bloxium não altera a memória do jogo nem injeta código.", fontSize = 10.sp, color = Color(0xFFAAA2B7), lineHeight = 15.sp)
             }
         }
     }
