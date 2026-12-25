@@ -308,7 +308,7 @@ private fun BloxiumApp() {
         onBackground = Color.White,
         onSurface = Color.White
     ),
-        typography = Typography(defaultFontFamily = activeFontFamily)
+        typography = bloxiumTypography(activeFontFamily)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
             Box(Modifier.fillMaxSize()) {
@@ -336,7 +336,7 @@ private fun BloxiumApp() {
                             flagCount = flags.size,
                             profileCount = profiles.size,
                             onNavigate = { currentPage = it },
-                            onOpenStore = openRobloxStore,
+                            onOpenStore = ::openRobloxStore,
                             onLaunchRoblox = {
                                 val info = detectRoblox(context)
                                 val intent = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
@@ -451,8 +451,8 @@ private fun BloxiumApp() {
                                 sessions = emptyList()
                                 record("Histórico local de inicializações apagado")
                             },
-                            onOpenRobloxStore = openRobloxStore,
-                            onOpenBloxiumReleases = openBloxiumReleases,
+                            onOpenRobloxStore = ::openRobloxStore,
+                            onOpenBloxiumReleases = ::openBloxiumReleases,
                             onExportBackup = {
                                 exportPayload = JSONObject(store.exportBackup(flags, profiles))
                                     .put("customAccent", extras.customAccent())
@@ -1195,6 +1195,27 @@ private fun SystemScreen(
         Spacer(Modifier.height(12.dp))
         Text("O Bloxium consulta apenas informações públicas do pacote instalado. Ele não lê o logcat de outros apps, não acessa pastas privadas do Roblox, não modifica o APK e não injeta código.", color = Color(0xFFAAA2B7), fontSize = 10.sp, lineHeight = 15.sp)
     }
+}
+
+private fun bloxiumTypography(fontFamily: FontFamily): Typography {
+    val base = Typography()
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = fontFamily)
+    )
 }
 
 @Composable
