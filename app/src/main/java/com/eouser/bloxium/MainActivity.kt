@@ -13,6 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -142,9 +145,21 @@ private data class RobloxInfo(
 )
 
 class MainActivity : ComponentActivity() {
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideSystemBars()
         setContent { BloxiumApp() }
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 }
 
@@ -178,7 +193,11 @@ private fun BloxiumApp() {
     var showFlagCatalog by remember { mutableStateOf(false) }
     var exportPayload by remember { mutableStateOf("") }
     val palette = palettes[0]
-    val activeFontFamily = FontFamily.Default
+    val activeFontFamily = remember(customFontPath) {
+        if (!customFontPath.isNullOrBlank() && File(customFontPath).exists()) {
+            runCatching { FontFamily(AndroidTypeface.createFromFile(customFontPath)) }.getOrDefault(FontFamily.Default)
+        } else FontFamily.Default
+    }
 
     fun record(message: String) {
         store.appendLog(message)
@@ -360,7 +379,13 @@ private fun BloxiumApp() {
                             profileCount = profiles.size,
                             onNavigate = { currentPage = it },
                             onOpenStore = ::openRobloxStore,
-                            onLaunchRoblox = ::launchRoblox
+                            onLaunchRoblox = ::launchRoblox,
+                            backgroundUri = backgroundUri,
+                            customFontName = customFontName,
+                            onPickBackground = { backgroundPicker.launch(arrayOf("image/*")) },
+                            onClearBackground = { extras.setBackgroundUri(null); backgroundUri = null; record("Imagem de fundo removida") },
+                            onPickFont = { fontPicker.launch(arrayOf("font/ttf", "application/x-font-ttf", "application/octet-stream")) },
+                            onClearFont = { extras.removeCustomFont(); customFontPath = null; customFontName = "Padrão"; record("Fonte personalizada removida"); toast("Fonte padrão restaurada.") }
                         )
                         Page.Flags -> FlagsScreen(
                             palette = palette,
@@ -879,7 +904,13 @@ private fun RobloxSettingsScreen(
     onTestShizuku: () -> Unit,
     onApplyFastFlags: () -> Unit,
     onRestoreFastFlags: () -> Unit,
-    onLaunchRoblox: () -> Unit
+    onLaunchRoblox: () -> Unit,
+    backgroundUri: String?,
+    customFontName: String,
+    onPickBackground: () -> Unit,
+    onClearBackground: () -> Unit,
+    onPickFont: () -> Unit,
+    onClearFont: () -> Unit
 ) {
     var selectedPreset by remember { mutableIntStateOf(1) }
     val presets = listOf(
@@ -895,10 +926,14 @@ private fun RobloxSettingsScreen(
     }
     val enabledFlags = flags.count { it.enabled }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp)
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        if (!backgroundUri.isNullOrBlank()) {
+            AsyncImage(model = Uri.parse(backgroundUri), contentDescription = null, modifier = Modifier.fillMaxSize().alpha(0.28f), contentScale = ContentScale.Crop)
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(19.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
         PageHeader(palette, "Personalização do Roblox", "Perfis gráficos e FastFlags com Shizuku.")
 
         Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(17.dp)) {
@@ -963,6 +998,21 @@ private fun RobloxSettingsScreen(
             }
         }
 
+        Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt.copy(alpha = 0.94f)), shape = RoundedCornerShape(17.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("APARÊNCIA DO ROBLOX NO BLOXIUM", fontSize = 10.sp, color = palette.accentSoft, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("Personalize a tela desta seção com sua própria imagem e fonte.", fontSize = 11.sp, color = Color(0xFFD3CCDC))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onPickBackground, modifier = Modifier.weight(1f)) { Text(if (backgroundUri.isNullOrBlank()) "Imagem de fundo" else "Trocar imagem") }
+                    OutlinedButton(onClick = onClearBackground, enabled = !backgroundUri.isNullOrBlank(), modifier = Modifier.weight(1f)) { Text("Remover fundo") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Fonte: $customFontName", fontSize = 11.sp, fontWeight = FontWeight.Medium); Text("Arquivo TTF", fontSize = 9.sp, color = Color(0xFFAAA2B7)) }
+                    OutlinedButton(onClick = onPickFont) { Text("Escolher fonte") }
+                    TextButton(onClick = onClearFont) { Text("Padrão") }
+                }
+            }
+        }
         Text("PERFIS VISUAIS", fontSize = 10.sp, color = Color(0xFFAAA2B7), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         presets.forEachIndexed { index, preset ->
             Card(
@@ -1003,9 +1053,9 @@ private fun RobloxSettingsScreen(
                 Text("O Roblox mantém uma lista oficial de FastFlags locais aceitas. Chaves fora dessa lista podem ser ignoradas mesmo quando o arquivo foi gravado corretamente. O Bloxium não altera a memória do jogo nem injeta código.", fontSize = 10.sp, color = Color(0xFFAAA2B7), lineHeight = 15.sp)
             }
         }
+        }
     }
 }
-
 @Composable
 private fun ProfilesScreen(
     palette: AppPalette,
