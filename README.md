@@ -1,21 +1,34 @@
 # Bloxium
 
-A Rust-powered Android companion for Roblox customization and management.
+A Rust-powered Android companion for organizing Roblox-related local settings and profiles.
 
-## Project status
+## Included in the current implementation
 
-The repository starts with the Android interface foundation. The first milestone is a native Jetpack Compose UI with navigation, dashboard, FastFlags workspace, personalization, profiles, and diagnostics.
+- Jetpack Compose Android interface with four color themes.
+- Local FastFlags draft manager: add, edit, delete, search, enable/disable, JSON import/export.
+- FastFlags format validator implemented in Rust through JNI, with Kotlin fallback.
+- Local profiles that save and restore FastFlags draft sets.
+- Full backup and restore for local flags, profiles, and appearance preferences.
+- Roblox package detection and safe launch through Android's package launcher.
+- Device diagnostics and Bloxium-owned event logs.
 
-## Architecture
+## Important compatibility boundary
+
+A syntactically valid FastFlag is **not** proof that Roblox recognizes or supports it. The current manager validates only the name/value format. It does not write to Roblox's private app storage, patch the Roblox package, inject code, or bypass Android restrictions. For this reason, flags are stored as local drafts and the app never reports them as applied to the game.
+
+The Android app can detect the official Roblox package and launch it using Android's public package-launch API. It does not inspect private game data or collect Roblox logcat output.
+
+## Technology
 
 - Android UI: Kotlin + Jetpack Compose
-- Core engine: Rust (planned; connected through JNI in a later milestone)
-- Local preferences and profiles: Android DataStore / SQLite (planned)
-
-## Safety and compatibility
-
-Bloxium is a companion app. It does not modify, inject into, or bypass protections in the Roblox client. FastFlags shown in the interface are locally managed drafts until a supported, documented application mechanism is verified.
+- Native validation core: Rust + JNI
+- Local settings: Android SharedPreferences
+- Backup/import/export: Android document picker + JSON
+- Minimum Android version: 8.0 (API 26)
+- CI target for the current native APK: arm64-v8a
 
 ## Build
 
-Open this project in Android Studio with Android SDK 35 installed, or use the included GitHub Actions workflow to build a debug APK.
+The GitHub Actions workflow builds the Rust JNI library, runs the Rust unit tests, assembles a debug APK, and uploads it as the `Bloxium-debug-arm64` artifact.
+
+Open the repository's **Actions** tab and select the latest **Build Bloxium Android** run to find the APK artifact after a successful build.
