@@ -4,14 +4,13 @@ A Rust-powered Android companion for organizing Roblox-related local settings an
 
 ## Implemented in this build
 
-- Jetpack Compose Android interface with four preset themes and a custom HEX accent color.
-- Custom wallpaper picker with persisted Android document permission.
-- Custom TTF/OTF font import, stored privately by Bloxium and applied to the app typography.
+- Landscape Jetpack Compose interface with side navigation.
+- Roblox in-game graphics guide with performance, balanced, and visual-quality instructions.
 - Local FastFlags draft manager: add, edit, delete, search, enable/disable, JSON import/export.
 - Rust FastFlags format validator through JNI, with Kotlin fallback.
 - Typed-prefix catalog and duplicate-name detection.
 - Local profiles that save and restore FastFlags draft sets.
-- Backup and restore for local flags, profiles, theme, animation preference, and custom accent color.
+- Backup and restore for local FastFlags drafts and profiles.
 - Roblox package detection, public package metadata, and safe launch through Android's package-launch API.
 - Manual link to the official Play Store listing for Roblox update checks.
 - Local history of Roblox versions observed when the user launches Roblox from Bloxium.
