@@ -270,18 +270,6 @@ private fun BloxiumApp() {
                                 val invalid = flags.count { !validateFlagSet(it, flags).valid }
                                 toast("Validação concluída: " + invalid + " configuração(ões) com erro de formato.")
                                 record("Validação local executada em " + flags.size + " FastFlags")
-                            },
-                            onSave = { entry ->
-                                val duplicate = flags.any { it.name.equals(entry.name, true) && it.id != entry.id }
-                                if (duplicate) {
-                                    toast("Já existe uma configuração com esse nome.")
-                                } else {
-                                    val updated = if (flags.any { it.id == entry.id }) {
-                                        flags.map { if (it.id == entry.id) entry else it }
-                                    } else flags + entry
-                                    persistFlags(updated, "FastFlag salva localmente: " + entry.name)
-                                    showFlagEditor = false
-                                }
                             }
                         )
                         Page.Customize -> CustomizeScreen(
@@ -521,8 +509,7 @@ private fun FlagsScreen(
     onToggle: (FlagEntry, Boolean) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
-    onValidate: () -> Unit,
-    onSave: (FlagEntry) -> Unit
+    onValidate: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<FlagEntry?>(null) }
@@ -664,7 +651,7 @@ private fun FlagEditorDialog(
         confirmButton = {
             Button(onClick = {
                 onSave(FlagEntry(id = existing?.id ?: UUID.randomUUID().toString(), name = name, value = value, enabled = enabled))
-            }, enabled = name.isNotBlank() && value.isNotBlank()) { Text("Salvar") }
+            }, enabled = name.isNotBlank()) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = palette.panel
