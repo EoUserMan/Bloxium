@@ -379,13 +379,7 @@ private fun BloxiumApp() {
                             profileCount = profiles.size,
                             onNavigate = { currentPage = it },
                             onOpenStore = ::openRobloxStore,
-                            onLaunchRoblox = ::launchRoblox,
-                            backgroundUri = backgroundUri,
-                            customFontName = customFontName,
-                            onPickBackground = { backgroundPicker.launch(arrayOf("image/*")) },
-                            onClearBackground = { extras.setBackgroundUri(null); backgroundUri = null; record("Imagem de fundo removida") },
-                            onPickFont = { fontPicker.launch(arrayOf("font/ttf", "application/x-font-ttf", "application/octet-stream")) },
-                            onClearFont = { extras.removeCustomFont(); customFontPath = null; customFontName = "Padrão"; record("Fonte personalizada removida"); toast("Fonte padrão restaurada.") }
+                            onLaunchRoblox = ::launchRoblox
                         )
                         Page.Flags -> FlagsScreen(
                             palette = palette,
@@ -442,7 +436,13 @@ private fun BloxiumApp() {
                                     result.onFailure { error -> toast("Não foi possível restaurar: " + (error.message ?: "erro")); record("Falha ao restaurar backup de FastFlags") }
                                 }
                             },
-                            onLaunchRoblox = ::launchRoblox
+                            onLaunchRoblox = ::launchRoblox,
+                            backgroundUri = backgroundUri,
+                            customFontName = customFontName,
+                            onPickBackground = { backgroundPicker.launch(arrayOf("image/*")) },
+                            onClearBackground = { extras.setBackgroundUri(null); backgroundUri = null; record("Imagem de fundo removida") },
+                            onPickFont = { fontPicker.launch(arrayOf("font/ttf", "application/x-font-ttf", "application/octet-stream")) },
+                            onClearFont = { extras.removeCustomFont(); customFontPath = null; customFontName = "Padrão"; record("Fonte personalizada removida"); toast("Fonte padrão restaurada.") }
                         )
                         Page.Profiles -> ProfilesScreen(
                             palette = palette,
