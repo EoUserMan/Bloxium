@@ -38,7 +38,6 @@ Flags remain local drafts. This app does not write into Roblox private storage, 
 - Native validation core: Rust + JNI
 - Local settings: Android SharedPreferences
 - Backup/import/export: Android document picker + JSON
-- Wallpapers: Coil Compose
 - Minimum Android version: 8.0 (API 26)
 - Native APK target: arm64-v8a
 
