@@ -10,6 +10,8 @@ on:
       - '**.rs'
       - '**.toml'
       - '**.xml'
+      - '**.aidl'
+      - '**.webp'
       - '.github/workflows/android.yml'
 
 jobs:
