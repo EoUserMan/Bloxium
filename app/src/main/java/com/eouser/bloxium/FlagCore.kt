@@ -122,8 +122,8 @@ class LocalStore(context: Context) {
         prefs.edit().putString("profiles", array.toString()).apply()
     }
 
-    fun theme(): Int = prefs.getInt("theme", 0).coerceIn(0, 3)
-    fun saveTheme(theme: Int) { prefs.edit().putInt("theme", theme.coerceIn(0, 3)).apply() }
+    fun theme(): Int = prefs.getInt("theme", 0).coerceIn(0, 4)
+    fun saveTheme(theme: Int) { prefs.edit().putInt("theme", theme.coerceIn(0, 4)).apply() }
     fun animations(): Boolean = prefs.getBoolean("animations", true)
     fun saveAnimations(enabled: Boolean) { prefs.edit().putBoolean("animations", enabled).apply() }
 
@@ -180,7 +180,7 @@ class LocalStore(context: Context) {
                 ))
             }
         }
-        return BackupData(flags, decodedProfiles, root.optInt("theme", 0).coerceIn(0, 3), root.optBoolean("animations", true))
+        return BackupData(flags, decodedProfiles, root.optInt("theme", 0).coerceIn(0, 4), root.optBoolean("animations", true))
     }
 
     companion object {
