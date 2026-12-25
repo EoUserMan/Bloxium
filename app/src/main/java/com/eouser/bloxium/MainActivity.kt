@@ -9,6 +9,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -216,8 +223,16 @@ private fun BloxiumApp() {
     )) {
         Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    when (Page.entries[currentPage]) {
+                AnimatedContent(
+                    modifier = Modifier.weight(1f),
+                    targetState = currentPage,
+                    transitionSpec = {
+                        if (animations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
+                        else EnterTransition.None togetherWith ExitTransition.None
+                    },
+                    label = "BloxiumPageTransition"
+                ) { pageIndex ->
+                    when (Page.entries[pageIndex]) {
                         Page.Home -> HomeScreen(
                             palette = palette,
                             flagCount = flags.size,
@@ -732,7 +747,7 @@ private fun ProfilesScreen(
                     Card(colors = CardDefaults.cardColors(containerColor = palette.panel), shape = RoundedCornerShape(15.dp)) {
                         Column(Modifier.padding(13.dp)) {
                             Text(profile.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(profile.flags.size.toString() + " FastFlags · " + profile.createdAt.toString(), fontSize = 9.sp, color = Color(0xFFAAA2B7))
+                            Text(profile.flags.size.toString() + " FastFlags · salvo em " + java.text.DateFormat.getDateInstance().format(java.util.Date(profile.createdAt)), fontSize = 9.sp, color = Color(0xFFAAA2B7))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { onLoad(profile) }) { Text("Carregar") }
                                 TextButton(onClick = { pendingDelete = profile }) { Text("Excluir", color = Color(0xFFFF8888)) }
