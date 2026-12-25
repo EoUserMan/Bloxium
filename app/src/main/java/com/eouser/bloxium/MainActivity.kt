@@ -745,6 +745,46 @@ private fun FlagsScreen(
 }
 
 @Composable
+private fun FlagCatalogDialog(palette: AppPalette, onDismiss: () -> Unit) {
+    val entries = listOf(
+        Triple("FFlag / DFFlag", "Booleano", "Aceita true ou false."),
+        Triple("FInt / DFInt", "Número inteiro", "Aceita números inteiros, sem casas decimais."),
+        Triple("FFloat / DFFloat", "Número decimal", "Aceita números finitos, como 0.5 ou 1.25."),
+        Triple("FString / DFString", "Texto", "Aceita texto de até 4096 caracteres.")
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Catálogo de tipos FastFlag") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().height(310.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    "Este catálogo explica somente os formatos aceitos pelo validador do Bloxium. Ele não é uma lista de flags oficiais nem confirma que o Roblox reconhece uma chave.",
+                    fontSize = 10.sp, color = Color(0xFFAAA2B7), lineHeight = 15.sp
+                )
+                entries.forEach { (prefix, type, description) ->
+                    Card(colors = CardDefaults.cardColors(containerColor = palette.panelAlt), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(11.dp)) {
+                            Text(prefix, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(type, fontSize = 10.sp, color = palette.accentSoft)
+                            Text(description, fontSize = 10.sp, color = Color(0xFFAAA2B7))
+                        }
+                    }
+                }
+                Text(
+                    "Status atual das chaves: suporte não confirmado. A validação do nome e do valor não significa compatibilidade com uma versão do Roblox.",
+                    fontSize = 10.sp, color = Color(0xFFFFD58B), lineHeight = 15.sp
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        containerColor = palette.panel
+    )
+}
+
+@Composable
 private fun FlagCard(
     palette: AppPalette,
     flag: FlagEntry,
