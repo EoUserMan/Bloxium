@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
 private fun BloxiumApp() {
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
+    val extras = remember { ExtraStore(context) }
 
     var currentPage by remember { mutableIntStateOf(0) }
     var flags by remember { mutableStateOf(store.loadFlags()) }
@@ -147,11 +148,25 @@ private fun BloxiumApp() {
     var themeIndex by remember { mutableIntStateOf(store.theme()) }
     var animations by remember { mutableStateOf(store.animations()) }
     var logs by remember { mutableStateOf(store.loadLogs()) }
+    var sessions by remember { mutableStateOf(extras.sessions()) }
+    var versionHistory by remember { mutableStateOf(extras.versionHistory()) }
+    var trackingEnabled by remember { mutableStateOf(extras.activityTrackingEnabled()) }
+    var customAccent by remember { mutableStateOf(extras.customAccent()) }
+    var backgroundUri by remember { mutableStateOf(extras.backgroundUri()) }
+    var customFontPath by remember { mutableStateOf(extras.customFontPath()) }
+    var customFontName by remember { mutableStateOf(extras.customFontName()) }
     var showFlagEditor by remember { mutableStateOf(false) }
     var editingFlag by remember { mutableStateOf<FlagEntry?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var exportPayload by remember { mutableStateOf("") }
-    val palette = palettes[themeIndex.coerceIn(palettes.indices)]
+    val palette = if (themeIndex == 4) {
+        val accent = runCatching { Color(android.graphics.Color.parseColor(customAccent)) }.getOrDefault(Color(0xFF9B6DFF))
+        AppPalette(Color(0xFF100D16), Color(0xFF1B1723), Color(0xFF2A2040), accent, accent.copy(alpha = 0.78f))
+    } else palettes[themeIndex.coerceIn(palettes.indices)]
+    val activeFontFamily = remember(customFontPath) {
+        if (customFontPath.isNullOrBlank()) FontFamily.Default
+        else runCatching { FontFamily(AndroidTypeface.createFromFile(customFontPath)) }.getOrDefault(FontFamily.Default)
+    }
 
     fun record(message: String) {
         store.appendLog(message)
@@ -221,7 +236,56 @@ private fun BloxiumApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
+    val backgroundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                extras.setBackgroundUri(uri.toString())
+                backgroundUri = uri.toString()
+                record("Imagem de fundo selecionada")
+            }.onFailure { toast("Não foi possível salvar a imagem: " + (it.message ?: "erro")) }
+        }
+    }
+
+    val fontPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val target = File(context.filesDir, "bloxium-custom-font.ttf")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Não foi possível ler a fonte.")
+                require(target.length() in 1024L..(15L * 1024L * 1024L)) { "O arquivo de fonte precisa ter entre 1 KB e 15 MB." }
+                AndroidTypeface.createFromFile(target)
+                extras.setCustomFont(target.absolutePath, uri.lastPathSegment ?: "Fonte personalizada")
+                customFontPath = target.absolutePath
+                customFontName = uri.lastPathSegment ?: "Fonte personalizada"
+                record("Fonte personalizada adicionada")
+                toast("Fonte personalizada aplicada ao Bloxium.")
+            }.onFailure { toast("Fonte inválida: " + (it.message ?: "erro")) }
+        }
+    }
+
+    fun openRobloxStore() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.roblox.client"))
+        runCatching { context.startActivity(market) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.roblox.client")))
+            }.onFailure { toast("Não foi possível abrir a página da loja.") }
+        }
+    }
+
+    fun openBloxiumReleases() {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EoUserMan/Bloxium/releases")))
+        }.onFailure { toast("Não foi possível abrir as versões do Bloxium.") }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
         primary = palette.accent,
         secondary = palette.accentSoft,
         background = palette.background,
@@ -229,9 +293,20 @@ private fun BloxiumApp() {
         onPrimary = Color.White,
         onBackground = Color.White,
         onSurface = Color.White
-    )) {
+    ),
+        typography = Typography(defaultFontFamily = activeFontFamily)
+    ) {
         Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
-            Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                if (!backgroundUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = backgroundUri,
+                        contentDescription = "Fundo personalizado do Bloxium",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().alpha(0.16f)
+                    )
+                }
+                Column(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     modifier = Modifier.weight(1f),
                     targetState = currentPage,
@@ -340,6 +415,7 @@ private fun BloxiumApp() {
                             label = { Text(page.label, fontSize = 9.sp, maxLines = 1) }
                         )
                     }
+                }
                 }
             }
         }
